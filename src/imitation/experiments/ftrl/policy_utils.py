@@ -9,11 +9,65 @@ import hashlib
 import io
 import pathlib
 
+import numpy as np
 import torch as th
 from gymnasium import spaces
 from stable_baselines3.common.policies import ActorCriticPolicy
 
 COMPACT_SCHEMA = "trainable-policy-checkpoint/1"
+SCRATCH_WIDTHS = (64, 32, 16, 8, 4, 2)
+
+
+class ScratchActorCriticPolicy(ActorCriticPolicy):
+    """Fresh two-hidden-layer actor on raw observations, with an unused critic."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, parameter in self.named_parameters():
+            parameter.requires_grad = name.startswith(
+                ("mlp_extractor.policy_net.", "action_net."),
+            )
+
+    def bc_optimizer_parameters(self):
+        """Return exactly the two actor layers and categorical output head."""
+        return (p for p in self.parameters() if p.requires_grad)
+
+
+def create_scratch_policy(expert_policy, *, hidden_width, seed):
+    """Build a seeded [width, width] Tanh actor without copying expert tensors.
+
+    The qualified expert supplies observation and action spaces only. Cold
+    refits use the existing paired reset, which resets every trainable actor
+    layer and clears optimizer history. Construction preserves the caller's
+    global CPU RNG. This family is for vector and one-hot classical tasks.
+    """
+    if type(hidden_width) is not int or hidden_width not in SCRATCH_WIDTHS:
+        raise ValueError(f"hidden_width must be one of {SCRATCH_WIDTHS}")
+    if type(seed) is not int or seed < 0:
+        raise ValueError("seed must be a non-negative integer")
+    if (
+        not isinstance(expert_policy.observation_space, spaces.Box)
+        or len(
+            expert_policy.observation_space.shape,
+        )
+        != 1
+    ):
+        raise ValueError("scratch students require vector Box observations")
+    if not isinstance(expert_policy.action_space, spaces.Discrete):
+        raise ValueError("scratch students require discrete actions")
+    stream = int(
+        np.random.SeedSequence(seed, spawn_key=(0x534352,)).generate_state(1)[0]
+    )
+    with th.random.fork_rng(devices=[]):
+        th.manual_seed(stream)
+        policy = ScratchActorCriticPolicy(
+            expert_policy.observation_space,
+            expert_policy.action_space,
+            lr_schedule=lambda _: 1e-3,
+            net_arch=dict(pi=[hidden_width, hidden_width], vf=[]),
+            activation_fn=th.nn.Tanh,
+        )
+    return policy.to(expert_policy.device)
 
 
 def _state_digest(state):

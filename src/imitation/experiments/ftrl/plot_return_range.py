@@ -5,12 +5,13 @@ import numpy as np
 RANGE_RULE = "second-half mean and uncertainty bands; 10% padding; minimum span 0.10"
 
 
-def automatic_return_limits(series):
-    """Enclose later curve bands without anchoring the view to expert return.
+def automatic_return_limits(series, *, full_history=False):
+    """Enclose curve bands without anchoring the view to expert return.
 
     Each entry holds annotation budgets, lower band edges, and upper band
     edges. A fixed baseline has a single budget. Early learning remains on
-    the full x axis and may extend beyond this y view.
+    the full x axis and may extend beyond this y view. Set ``full_history``
+    to include every finite point instead of only the second half.
     """
     bounds = []
     for budgets, lower, upper in series:
@@ -19,7 +20,9 @@ def automatic_return_limits(series):
         valid = np.isfinite(budgets) & np.isfinite(lower) & np.isfinite(upper)
         if not valid.any():
             continue
-        later = valid & (budgets >= 0.5 * budgets[valid].max())
+        later = (
+            valid if full_history else valid & (budgets >= 0.5 * budgets[valid].max())
+        )
         bounds.extend(lower[later])
         bounds.extend(upper[later])
     if not bounds:

@@ -210,6 +210,8 @@ class RunnerSpec:
     ``learner`` is
     None for the linear-head learner; a `capacity_policy.CapacityRunner`
     selects the one-hidden capacity student (generic tasks only).
+    ``scratch_width`` selects a fresh two-hidden-layer actor on raw inputs;
+    every actor layer has gradients and no expert tensors are transferred.
     """
 
     env_name: str
@@ -226,6 +228,7 @@ class RunnerSpec:
     calibration_candidates: Tuple[str, ...] = ()
     learner: Optional[Any] = None
     statewise_followup: bool = False
+    scratch_width: Optional[int] = None
 
     @property
     def audit_schema(self) -> str:
@@ -1432,7 +1435,8 @@ def _verify_reference(reference_dir, expected_sha256, identity, spec: RunnerSpec
         "package_versions": record.get("package_versions") == pilot.package_versions(),
         "config_sha256": record.get("config_sha256") == pilot.config_digest(config),
         "config_rules": config.get("pool") == POOL_RULE
-        and config.get("stream") == (None if spec.statewise_followup and not legacy else STREAM_RULE)
+        and config.get("stream")
+        == (None if spec.statewise_followup and not legacy else STREAM_RULE)
         and config.get("expert_action_rule") == classical.ACTION_RULE,
         "seed": count(seed, 0, _SEED_HIGH)
         and seed != spec.audit_seed
@@ -1508,16 +1512,23 @@ def _experiment_config(
         beta_rampdown=0,
         bc_n_epochs=BC_EPOCHS if bc_n_epochs is None else bc_n_epochs,
         eval_interval=eval_interval,
-        eval_episodes=(run_experiment.EVAL_EPISODES if capacity else 100)
-        if eval_episodes is None else eval_episodes,
+        eval_episodes=(
+            (run_experiment.EVAL_EPISODES if capacity else 100)
+            if eval_episodes is None
+            else eval_episodes
+        ),
         final_eval_episodes=final_eval_episodes,
-        eval_initial_rounds=(run_experiment.EVAL_INITIAL_ROUNDS if capacity else 0)
-        if eval_initial_rounds is None else eval_initial_rounds,
+        eval_initial_rounds=(
+            (run_experiment.EVAL_INITIAL_ROUNDS if capacity else 0)
+            if eval_initial_rounds is None
+            else eval_initial_rounds
+        ),
         save_every_round=save_every_round,
         compact_checkpoints=compact_checkpoints,
         evaluate_first_round=not capacity,
         fit_rule=(
-            run_experiment.FIT_RULE_PLATEAU if capacity
+            run_experiment.FIT_RULE_PLATEAU
+            if capacity
             else run_experiment.FIT_RULE_EPOCHS
         ),
         skip_unreported_fits=capacity,
@@ -1584,8 +1595,10 @@ def run_job(
             raise classical.Refused("n_rounds and eval_interval must be positive")
         if eval_initial_rounds is not None and eval_initial_rounds < 0:
             raise classical.Refused("eval_initial_rounds must be non-negative")
-        for name, value in (("eval_episodes", eval_episodes),
-                            ("final_eval_episodes", final_eval_episodes)):
+        for name, value in (
+            ("eval_episodes", eval_episodes),
+            ("final_eval_episodes", final_eval_episodes),
+        ):
             if value is not None and int(value) <= 0:
                 raise classical.Refused(f"{name} must be positive")
         if not generic and (
@@ -1726,6 +1739,9 @@ def run_job(
         save_every_round=save_every_round,
         compact_checkpoints=compact_checkpoints,
     )
+    if spec.scratch_width is not None:
+        # Viano's Adam learning rate; retain the study's cold-fit stopping rule.
+        config = dataclasses.replace(config, learning_rate=1e-3)
     experiment = {
         k: v
         for k, v in dataclasses.asdict(config).items()
@@ -1755,16 +1771,42 @@ def run_job(
         "eval_episodes": int(config.eval_episodes),
         "eval_deterministic": True,
         "eval_budgets": (
-            [n_rounds] if method == "bc" else sorted(set(
-                run_experiment.eval_rounds(n_rounds, eval_interval, config.eval_initial_rounds)
-                + ([1] if config.evaluate_first_round else [])
-            ))
+            [n_rounds]
+            if method == "bc"
+            else sorted(
+                set(
+                    run_experiment.eval_rounds(
+                        n_rounds, eval_interval, config.eval_initial_rounds
+                    )
+                    + ([1] if config.evaluate_first_round else [])
+                )
+            )
         ),
         "fixed_bc": FIXED_BC_RULE if method == "bc" else None,
         "batch_rule": BATCH_RULE,
         "mixture": False,
         "experiment": experiment,
     }
+    if spec.scratch_width is not None:
+        teacher_widths = [
+            layer.out_features
+            for layer in expert.mlp_extractor.policy_net
+            if isinstance(layer, th.nn.Linear)
+        ]
+        run_config.update(
+            learner_family="scratch-two-hidden",
+            policy="Fresh [w,w] Tanh actor on raw observations; both hidden layers "
+            "and output trainable; no expert tensors copied; paired cold refits",
+            scratch=dict(
+                hidden_widths=[spec.scratch_width, spec.scratch_width],
+                teacher_hidden_widths=teacher_widths,
+                copied_teacher_weights=False,
+                teacher_architecture_matched=teacher_widths == [64, 64],
+                learning_rate=config.learning_rate,
+                fit_rule=config.fit_rule,
+                scope="architecture adaptation; state-label budget, not Viano trajectory replication",
+            ),
+        )
     if capacity is not None:
         run_config["eval_protocol"] = run_experiment.EVAL_PROTOCOL
     if spec.statewise_followup:
@@ -1865,10 +1907,13 @@ def run_job(
         return {
             "observed": {
                 "env_steps": counted,
-                "env_resets": sum(int(env.resets) for env in counters) if counters else None,
+                "env_resets": (
+                    sum(int(env.resets) for env in counters) if counters else None
+                ),
                 "finished_episodes": (
                     sum(int(env.completed_episodes) for env in counters)
-                    if counters else None
+                    if counters
+                    else None
                 ),
                 "rule": "counted by the run's environment wrapper when a step "
                 "or reset returns",
@@ -1883,7 +1928,8 @@ def run_job(
                     "rule": (
                         "FTL queries one expert label per learner episode; BC "
                         "methods use the shared expert pool."
-                        if spec.statewise_followup else COLLECTION_RULE
+                        if spec.statewise_followup
+                        else COLLECTION_RULE
                     ),
                 },
                 "evaluation": {
@@ -1966,7 +2012,9 @@ def run_job(
                     "pool_pairs_sha256": data_record["datasets"]["pool"][
                         "pairs_sha256"
                     ],
-                    "stream_pairs_sha256": data_record["datasets"].get("stream", {}).get(
+                    "stream_pairs_sha256": data_record["datasets"]
+                    .get("stream", {})
+                    .get(
                         "pairs_sha256",
                     ),
                     "baselines": data_record["baselines"],
@@ -1984,7 +2032,15 @@ def run_job(
         return _refused(exc)
     live["state"] = state
 
-    if capacity is None:
+    if spec.scratch_width is not None:
+        from imitation.experiments.ftrl import policy_utils
+
+        factory = functools.partial(
+            policy_utils.create_scratch_policy,
+            hidden_width=spec.scratch_width,
+            seed=seed,
+        )
+    elif capacity is None:
         factory = functools.partial(
             restriction.make_linear_policy,
             restriction_id=restriction_id,

@@ -60,6 +60,13 @@ teacher's frozen encoder. Fixed BC, BC-iid and FTL keep the runner's data,
 cold-refit, 20-epoch and beta-0 mechanics. ``--n-rounds`` (default 1000, the
 benchmark budget) and ``--eval-interval`` (default `CAPACITY_EVAL_INTERVAL`)
 exist for this family only; a reduced budget is recorded as such.
+
+``scratch-two-hidden`` uses a fresh ``[w, w]`` Tanh actor on full raw
+observations. Both hidden layers and the output head are trainable. Widths
+64, 32, 16, 8, 4 and 2 are available. Teacher weights are never copied. Its
+statewise follow-up uses Adam at 0.001 with the existing paired cold refits
+and plateau stopping, so it adapts Viano's architecture rather than claiming
+an exact reproduction of the trajectory-budget experiments.
 """
 
 import argparse
@@ -100,7 +107,8 @@ SOURCE_FILES = rp._SOURCE_FILES + (
 )
 
 LEGACY_FAMILY = "linear-head"
-LEARNER_FAMILIES = (LEGACY_FAMILY, capacity_policy.LEARNER_FAMILY)
+SCRATCH_FAMILY = "scratch-two-hidden"
+LEARNER_FAMILIES = (LEGACY_FAMILY, capacity_policy.LEARNER_FAMILY, SCRATCH_FAMILY)
 CAPACITY_PROTOCOL = "agnostic-capacity-one-hidden/1"
 # Everything that shapes a capacity teacher, student, run or its dispatch.
 CAPACITY_SOURCE_FILES = SOURCE_FILES + (
@@ -239,6 +247,25 @@ def _family_spec(
     student_width: Optional[int],
     teacher_width: Optional[int],
 ) -> rp.RunnerSpec:
+    if learner_family == SCRATCH_FAMILY:
+        from imitation.experiments.ftrl import policy_utils
+
+        width = 64 if student_width is None else student_width
+        if (
+            type(width) is not int
+            or width not in policy_utils.SCRATCH_WIDTHS
+            or teacher_width not in (None, 64)
+        ):
+            raise classical.Refused(
+                "scratch family needs a declared width and teacher width 64"
+            )
+        return dataclasses.replace(
+            runner_spec(env_name),
+            protocol=PROTOCOL + "+scratch-two-hidden/1",
+            data_protocol=PROTOCOL + "+scratch-two-hidden/1",
+            run_restrictions=("identity",),
+            scratch_width=width,
+        )
     if learner_family == LEGACY_FAMILY:
         if student_width is not None or teacher_width is not None:
             raise classical.Refused(
@@ -413,7 +440,9 @@ def run_job(
     try:
         if learner_family == LEGACY_FAMILY:
             if student_width is not None or teacher_width is not None:
-                raise classical.Refused("student_width and teacher_width need the capacity family")
+                raise classical.Refused(
+                    "student_width and teacher_width need the capacity family"
+                )
             spec = runner_spec(
                 env_name,
                 bc_prefix=(
@@ -517,7 +546,7 @@ def build_parser() -> argparse.ArgumentParser:
             type=int,
             choices=capacity_policy.TEACHER_WIDTHS,
             default=None,
-            help="capacity family only: the qualified teacher's hidden width",
+            help="width families: the qualified teacher's reference width",
         )
 
     data = sub.add_parser("data", help="shared expert data and baselines")
@@ -549,9 +578,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--student-width",
         type=int,
-        choices=capacity_policy.STUDENT_WIDTHS,
+        choices=(64, 32, 16, 8, 4, 2),
         default=None,
-        help="capacity family only: student hidden width, below the teacher's",
+        help="student hidden width (scratch family also supports matched width 64 and width 2)",
     )
     run.add_argument(
         "--n-rounds",
@@ -578,11 +607,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="rounds between evaluations",
     )
     run.add_argument(
-        "--eval-initial-rounds", type=int, default=None,
+        "--eval-initial-rounds",
+        type=int,
+        default=None,
         help="evaluate every round through this cutoff (capacity and statewise default 60)",
     )
-    run.add_argument("--eval-only-checkpoints", dest="save_every_round", action="store_false")
-    run.add_argument("--full-checkpoints", dest="compact_checkpoints", action="store_false")
+    run.add_argument(
+        "--eval-only-checkpoints", dest="save_every_round", action="store_false"
+    )
+    run.add_argument(
+        "--full-checkpoints", dest="compact_checkpoints", action="store_false"
+    )
     return parser
 
 
@@ -590,7 +625,9 @@ def _family_arguments(parser, args) -> Dict[str, Any]:
     """Keyword arguments of the selected learner family; legacy adds none."""
     names = ("teacher_width", "student_width")
     if args.learner_family == LEGACY_FAMILY and not getattr(
-        args, "statewise_followup", False,
+        args,
+        "statewise_followup",
+        False,
     ):
         names += ("n_rounds", "eval_interval")
     given = {n: getattr(args, n, None) for n in names}
@@ -604,6 +641,15 @@ def _family_arguments(parser, args) -> Dict[str, Any]:
         return {}
     if args.command == "run" and "student_width" not in given:
         parser.error("the capacity family needs --student-width")
+    if (
+        args.learner_family == capacity_policy.LEARNER_FAMILY
+        and given.get(
+            "student_width",
+            capacity_policy.STUDENT_WIDTHS[0],
+        )
+        not in capacity_policy.STUDENT_WIDTHS
+    ):
+        parser.error("the one-hidden capacity family requires a narrower student")
     return {"learner_family": args.learner_family, **given}
 
 

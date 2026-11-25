@@ -25,3 +25,11 @@ def test_distinct_methods_and_later_uncertainty_are_included():
 def test_nonfinite_or_absent_values_have_a_defined_range():
     assert automatic_return_limits([([0], [np.nan], [np.nan])]) == (-0.5, 1.5)
     assert automatic_return_limits([]) == (-0.5, 1.5)
+
+
+def test_full_history_view_includes_early_failures_and_all_bands():
+    lo, hi = automatic_return_limits(
+        [([0, 50, 100], [-20, 0.4, 0.5], [20, 0.7, 0.8])],
+        full_history=True,
+    )
+    assert lo < -20 and hi > 20
