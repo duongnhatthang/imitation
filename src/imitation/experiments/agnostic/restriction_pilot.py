@@ -40,12 +40,13 @@ Three commands, each writing one fresh output directory:
     BC-prefix (`PREFIX_METHOD`, only under a spec that opts in) is the
     original ``bc_prefix`` baseline: the BC-iid trainer replaying the pool in
     chronological order, a cold refit on the first t pool labels at round t.
-    Evaluation is ``_compute_round_eval`` (100 deterministic episodes,
-    normalized return, learner and expert rollout cross-entropy,
-    disagreement, raw episode returns); evaluated policies are checkpointed
-    with their restriction. No mixture is computed. Data from another source
-    version are accepted only when ``expected_data_sha256`` pins the exact
-    bytes of the data record (`BATCH_RULE`, `FIXED_BC_RULE`).
+    Evaluation is ``_compute_round_eval`` (``eval_episodes`` deterministic
+    episodes, default ``run_experiment.EVAL_EPISODES``, normalized return,
+    learner and expert rollout cross-entropy, disagreement, raw episode
+    returns); evaluated policies are checkpointed with their restriction. No
+    mixture is computed. Data from another source version are accepted only
+    when ``expected_data_sha256`` pins the exact bytes of the data record
+    (`BATCH_RULE`, `FIXED_BC_RULE`).
 
 Differences from the previous pipeline, all deliberate: expert data for fixed
 BC and BC-iid come from the shared data job instead of the per-run
@@ -312,7 +313,7 @@ PAIRED_COLD_FITS_RULE = (
     "dedicated streams keyed by (seed, N) inside a scoped torch RNG, and the "
     "batch is min(bc_batch_size, N). Fixed BC on N pool labels and BC-prefix "
     "at round N therefore fit identically. Every evaluation at budget N resets "
-    "each of its 100 episodes explicitly, episode i with seed (s + i) mod 2**32 "
+    "each evaluation episode explicitly, episode i with seed (s + i) mod 2**32 "
     "where s is keyed by (seed, N), shared by all methods "
     "(evaluation_episode_seeds); auto-reset states are discarded. Episode i "
     "therefore starts from the same initial state for every method "

@@ -35,7 +35,7 @@ for env in "$@"; do
     python -m imitation.experiments.ftrl.plot_tsne_coverage \
         --results-dir "$RESULTS_DIR" --env "$env" --seed "$seed" --output-dir "$ENV_COV_DIR" \
         --tsne-seed $TSNE_SEEDS --expert-cache "$EXPERT_CACHE" \
-        "${ALGO_ARGS[@]}"
+        ${ALGO_ARGS[@]+"${ALGO_ARGS[@]}"}
     if [ "${RUN_RECOVERABILITY:-0}" = "1" ]; then
       python -m imitation.experiments.ftrl.plot_recoverability \
           --results-dir "$RESULTS_DIR" --env "$env" --seed "$seed" \

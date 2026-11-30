@@ -885,8 +885,10 @@ def test_paired_runs_share_episode_seeds_per_budget_across_methods(paired_runs):
             )
             # Run metadata stays with the calibration adapter, not the rows.
             assert not {"final", "mask_sha256", "expert_sha256"} & set(row)
+        # One explicit reset per evaluation episode, at the runner default.
+        assert record["config"]["eval_episodes"] == rex.EVAL_EPISODES
         resets = record["accounting"]["completed_records"]["evaluation"]["resets"]
-        assert resets["explicit_resets"] == 100 * len(evals)
+        assert resets["explicit_resets"] == rex.EVAL_EPISODES * len(evals)
         assert (
             resets["explicit_resets"] <= record["accounting"]["observed"]["env_resets"]
         )

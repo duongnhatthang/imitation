@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from imitation.experiments.ftrl import run_experiment as rex
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -150,11 +152,12 @@ def test_driver_runs_classical_before_atari_and_stops_on_failure(
     assert manifest["algorithms"] == ["ftl", "ftrl", "bc", "bc_prefix"]
     assert manifest["eval_interval"] == 20
     assert manifest["eval_initial_rounds"] == 60
-    assert manifest["eval_episodes"] == 10
+    assert manifest["eval_episodes"] == rex.EVAL_EPISODES == 50
     assert manifest["save_every_round"] and manifest["compact_checkpoints"]
 
 
-def test_coverage_uses_run_plots_seed_count_and_shared_cache(tmp_path):
+@pytest.mark.parametrize("algos", [None, "ftl bc_prefix"])
+def test_coverage_uses_run_plots_seed_count_and_shared_cache(tmp_path, algos):
     project = tmp_path / "project"
     (project / "experiments").mkdir(parents=True)
     shutil.copy2(ROOT / "experiments/gen_coverage_viz.sh", project / "experiments")
@@ -174,8 +177,10 @@ def test_coverage_uses_run_plots_seed_count_and_shared_cache(tmp_path):
         SEEDS="1",
         EXP_EXPERT_CACHE="custom-cache",
     )
-    for key in ("COVERAGE_SEEDS", "EXPERT_CACHE", "PLOT_ROOT"):
+    for key in ("ALGOS", "COVERAGE_SEEDS", "EXPERT_CACHE", "PLOT_ROOT"):
         env.pop(key, None)
+    if algos is not None:
+        env["ALGOS"] = algos
     subprocess.run(
         [
             "bash",
@@ -191,6 +196,10 @@ def test_coverage_uses_run_plots_seed_count_and_shared_cache(tmp_path):
     commands = [json.loads(line) for line in calls.read_text().splitlines()]
     assert len(commands) == 2
     coverage, runtime = commands
+    if algos is None:
+        assert "--algos" not in coverage
+    else:
+        assert coverage[coverage.index("--algos") + 1 :] == algos.split()
     assert coverage[coverage.index("--seed") + 1] == "0"
     assert coverage[coverage.index("--expert-cache") + 1] == "custom-cache"
     assert coverage[coverage.index("--output-dir") + 1] == str(

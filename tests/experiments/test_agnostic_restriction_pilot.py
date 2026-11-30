@@ -24,6 +24,7 @@ from imitation.experiments.agnostic import classical, restriction
 from imitation.experiments.agnostic import restriction_pilot as rp
 from imitation.experiments.agnostic import run_classical
 from imitation.experiments.ftrl import env_utils
+from imitation.experiments.ftrl import run_experiment as rex
 
 UTC = datetime.timezone.utc
 FAR = datetime.datetime(2026, 10, 7, 1, 0, tzinfo=UTC)
@@ -291,6 +292,7 @@ def test_full_and_restricted_runs_train_on_the_same_exact_data(
         )
         assert record["data"]["acceptance"]["rule"] == "same_source"
         evals = [r for r in record["records"] if r.get("normalized_return") is not None]
+        assert record["config"]["eval_episodes"] == rex.EVAL_EPISODES
         budgets = [r["n_observations"] for r in evals]
         if method == "bc":
             assert budgets == record["config"]["eval_budgets"] == [BUDGET]
@@ -300,7 +302,7 @@ def test_full_and_restricted_runs_train_on_the_same_exact_data(
             b = r["n_observations"]
             if method == "bc_iid" and b:
                 assert r["prefix_pairs_sha256"] == shared.pairs_sha256(b)
-            assert len(r["episode_returns"]) == 100
+            assert len(r["episode_returns"]) == rex.EVAL_EPISODES
             policy = restriction.load_policy_checkpoint(out / r["checkpoint"])
             assert policy.restriction_id == rid
         for r in record["records"]:
@@ -352,7 +354,8 @@ def test_fixed_bc_is_one_full_pool_fit_of_the_original_routine(
     assert row["n_observations"] == BUDGET == len(pool)
     assert row["trained_pairs_sha256"] == pool.pairs_sha256()
     assert row["logical"]["labels"] == BUDGET
-    assert len(row["episode_returns"]) == 100
+    assert record["config"]["eval_episodes"] == rex.EVAL_EPISODES
+    assert len(row["episode_returns"]) == rex.EVAL_EPISODES
     assert set(row["wall_seconds"]) == {"fit", "eval"}
     assert record["config"]["fixed_bc"] == rp.FIXED_BC_RULE
     done = record["accounting"]["completed_records"]

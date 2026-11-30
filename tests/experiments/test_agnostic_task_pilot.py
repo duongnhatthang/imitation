@@ -27,6 +27,7 @@ from imitation.experiments.agnostic import (
     tasks,
 )
 from imitation.experiments.ftrl import env_utils
+from imitation.experiments.ftrl import run_experiment as rex
 
 UTC = datetime.timezone.utc
 FAR = datetime.datetime(2026, 10, 7, 1, 0, tzinfo=UTC)
@@ -392,6 +393,7 @@ def test_full_and_masked_generic_runs_share_data_and_bc_fits_once(
         )
         assert config["reference"]["source"] == "own data job"
         assert config["task_sha256"] == data["task_sha256"]
+        assert config["eval_episodes"] == rex.EVAL_EPISODES
         fits = record["accounting"]["completed_records"]["training"]["fits"]
         evals = [r for r in record["records"] if r.get("d_eval_size") is not None]
         if method == "bc":
@@ -404,7 +406,7 @@ def test_full_and_masked_generic_runs_share_data_and_bc_fits_once(
         for r in evals:
             policy = restriction.load_policy_checkpoint(out / r["checkpoint"])
             assert policy.restriction_id == rid
-            assert len(r["episode_returns"]) == 100
+            assert len(r["episode_returns"]) == rex.EVAL_EPISODES
     pairs = {
         key: [r.get("trained_pairs_sha256") for r in rec["records"]]
         for key, (_, rec) in records.items()
