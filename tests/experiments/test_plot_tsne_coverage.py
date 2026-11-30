@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from imitation.data import serialize, types
 from imitation.experiments.ftrl import coverage_data, plot_tsne_coverage
@@ -83,7 +84,7 @@ def test_cli_separates_dataset_seeds(tmp_path):
 
 
 
-def test_bc_growing_overlap_uses_only_selected_methods(tmp_path):
+def test_bc_prefix_overlap_uses_only_selected_methods(tmp_path):
     for method in ("ftl", "bc_prefix", "bc_iid"):
         _demo(tmp_path, method, 0, 0, 40)
     out = tmp_path / "plots" / "CartPole-v1.png"
@@ -97,3 +98,44 @@ def test_bc_growing_overlap_uses_only_selected_methods(tmp_path):
     )
     assert set(metrics["training_counts"]) == {"ftl", "bc_prefix"}
     assert out.with_name("CartPole-v1_coverage_diff.png").is_file()
+
+
+def test_display_labels_rename_methods_but_keep_keys():
+    display = plot_tsne_coverage.display_algo
+    assert display("ftl") == "Stagger"
+    assert display("ftl w32") == "Stagger w32"
+    assert display("bc_prefix") == "BC-prefix"
+    assert display("bc_iid") == "bc_iid"
+    # Data selection still uses the serialized keys.
+    assert plot_tsne_coverage.COVERAGE_DIFF_SIDES["left"] == ("ftl",)
+
+
+@pytest.mark.parametrize(
+    "overrides,expected",
+    [
+        ({}, list(range(10))),
+        ({"SEEDS": "3"}, [0, 1, 2]),
+        ({"SEEDS": "10", "COVERAGE_SEEDS": "2 7"}, [2, 7]),
+    ],
+)
+def test_coverage_script_seed_defaults_and_overrides(overrides, expected):
+    """Full-run launchers and the standalone coverage helper cover the same seeds."""
+    import os
+    import subprocess
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "experiments/gen_coverage_viz.sh"
+    assignment = next(
+        line for line in script.read_text().splitlines()
+        if line.startswith("DATASET_SEEDS=")
+    )
+    env = {
+        k: v for k, v in os.environ.items()
+        if k not in {"SEEDS", "COVERAGE_SEEDS"}
+    }
+    env.update(overrides)
+    result = subprocess.run(
+        ["bash", "-c", assignment + '\nprintf "%s" "$DATASET_SEEDS"'],
+        env=env, text=True, capture_output=True, check=True,
+    )
+    assert list(map(int, result.stdout.split())) == expected

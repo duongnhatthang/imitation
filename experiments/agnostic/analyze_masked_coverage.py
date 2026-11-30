@@ -1,4 +1,4 @@
-"""Retained labeled-state coverage of masked offline BC, BC-iid and FTL.
+"""Retained labeled-state coverage of masked offline BC, BC-iid and Stagger.
 
 Postprocessing only. It reads pinned, locally received files, never launches
 jobs, never creates an environment, never rolls out, never loads a checkpoint
@@ -16,7 +16,7 @@ What is plotted. For every seed, each method's actual 1,000 supervised
 (observation, expert action) training pairs: offline BC from the pinned
 ``fixed_bc_pool.npz`` (one fixed pool, fit once in full; a flat reference with
 no arrival order, never a prefix curve), BC-iid from the pinned
-``bc_iid_stream.npz`` and FTL from its retained scratch demonstrations. A
+``bc_iid_stream.npz`` and Stagger from its retained scratch demonstrations. A
 scratch demo stores ``obs`` with one more row than ``acts``; only ``obs[:-1]``
 are labeled states, so the trailing (next or terminal) observation is never
 counted. Scratch ``round-000`` is label arrival 1. When BC-iid scratch demos
@@ -100,7 +100,7 @@ EXIT_OK, EXIT_REFUSED, EXIT_INVENTORY = 0, 2, 3
 METHOD_LABEL = {
     "bc": "Offline BC (fixed pool, one full fit)",
     "bc_iid": "BC-iid (pinned stream)",
-    "ftl": "FTL (retained scratch)",
+    "ftl": "Stagger (retained scratch)",
 }
 # Method colors of the earlier pilot and five-seed figures, kept for
 # cross-report consistency. Identity is never color alone: every panel is
@@ -125,7 +125,7 @@ SAMPLED_DISTRIBUTION = {
         "scratch when pinned)."
     ),
     "ftl": (
-        "FTL: retained scratch demonstrations, one uniformly selected "
+        "Stagger: retained scratch demonstrations, one uniformly selected "
         "pre-action state per round from one episode run by the current "
         "learner (beta 0) and labeled by the expert; obs[:-1] only, so no "
         "trailing next or terminal observation is counted; scratch round-000 "
@@ -138,7 +138,7 @@ CAPTION = (
     "every sample shown). It is not final-policy occupancy, contains no "
     "evaluation trajectories or unretained visited states, and coverage alone "
     "does not establish an irreducible error floor, a return ceiling or a "
-    "causal explanation of an FTL advantage. Offline BC is one fixed pool and "
+    "causal explanation of a Stagger advantage. Offline BC is one fixed pool and "
     "one full fit. Nearby points in a projection are not identical masked "
     "observations; exact masked label conflicts are counted from sample rows "
     "only, and simulator-validity or reachability witnesses are a separate "
@@ -420,7 +420,7 @@ def _check_cell_entry(where: str, name: str, cell: Any, control: Dict) -> None:
             raise Refused(f"{where}: offline BC writes no scratch demos")
         _pin(cell["scratch_demos"], f"{where}.scratch_demos", key="tree_sha256")
     elif name == "ftl":
-        raise Refused(f"{where}: FTL needs pinned scratch_demos")
+        raise Refused(f"{where}: Stagger needs pinned scratch_demos")
 
 
 def _resolve(bundle: pathlib.Path, rel: str) -> pathlib.Path:
@@ -1057,9 +1057,9 @@ def _online_sample(record, method, seed, data, demos, cell) -> Sample:
         return Sample(method, seed, obs, acts, arrival, excluded, "bc_iid_stream.npz")
     obs, acts, arrival, excluded = read_scratch(demos)
     if rp.pairs_sha256(obs, acts) != trained:
-        raise Ineligible("FTL scratch pairs differ from trained_pairs_sha256")
+        raise Ineligible("Stagger scratch pairs differ from trained_pairs_sha256")
     if tree_sha256(tree_entries(demos)) != cell.files["scratch_demos"]["tree_sha256"]:
-        raise Ineligible("FTL scratch tree changed while it was read")
+        raise Ineligible("Stagger scratch tree changed while it was read")
     return Sample(method, seed, obs, acts, arrival, excluded, "retained scratch demos")
 
 

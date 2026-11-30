@@ -18,7 +18,7 @@
 > - Learners: exact 0-1 ERM only (a per-bin majority table on the fixed
 >   quantizer for classical tasks, and enumeration of the four class policies
 >   for the toy). The raw linear, MLP, and FTRL options were not run.
-> - FTL-DAgger used deferred annotation (the expert labels only retained
+> - Stagger used deferred annotation (the expert labels only retained
 >   states). The output named fixed BC wrongly refits BC-iid's own data and
 >   aliases its evaluation. It is not the intended chronological-prefix BC
 >   and supplies no comparison against that baseline.
@@ -37,7 +37,7 @@ must be verified separately. No experimental result or runtime estimate is claim
 The execution budget is at most one week, including preparation, pilots, failures,
 confirmation, and analysis. The objective is to determine when learner-visitation
 data helps a restricted learner relative to expert-visitation data at comparable
-data budgets. An FTL-DAgger advantage is a hypothesis to test, not a prerequisite
+data budgets. A Stagger advantage is a hypothesis to test, not a prerequisite
 for selecting tasks or reporting results.
 
 ## Paper basis and limits
@@ -60,7 +60,7 @@ $$
 Here lower cost is better. The approximation term depends on encountered
 distributions. [Section 4, Theorem 3](https://arxiv.org/html/2312.16860v2#S4)
 proves sublinear regret for MFTPL-P, assuming an exact classification oracle and
-sampling access to a covering distribution. It is not an FTL-DAgger guarantee.
+sampling access to a covering distribution. It is not a Stagger guarantee.
 
 [Section 5.1](https://arxiv.org/html/2312.16860v2#S5.SS1) already gives BC fresh
 expert-trajectory examples each round. Experiments use continuous actions,
@@ -86,7 +86,7 @@ Keep three concepts separate:
 - **Distribution shift:** learner and expert visit different states. This can
   occur with a realizable learner and can be absent in a misspecified problem.
 
-Primary hypothesis: at a prespecified retained-label budget, FTL-DAgger improves
+Primary hypothesis: at a prespecified retained-label budget, Stagger improves
 task performance over BC-iid in conditions with both demonstrable
 misspecification and recoverable distribution shift. Also test no-shift and
 realizable controls. Do not assume every agnostic task favors interaction.
@@ -139,7 +139,7 @@ exactly alpha. No amount of data removes this floor.
 
 At kappa = 0, recovery is unreachable from the initial distribution for every
 policy. The optimum class cost is J_B^* = H alpha and all policies encounter the
-same nominal-state law. FTL-DAgger and BC-iid with matching sampling and exact
+same nominal-state law. Stagger and BC-iid with matching sampling and exact
 ERM must have identical distributions of learned policies at equal sample counts.
 
 At kappa = 1, the best class policy takes a_N = 0 and a_R = q. Its exact cost is
@@ -173,7 +173,7 @@ do not report only the variant that penalizes BC's arbitrary tie-breaking.
 
 Obtain each theoretical occupancy sample by rolling out an independent episode
 and choosing a time uniformly from {1,...,H}. Only the selected state is added
-to the training set. For BC-iid, use the expert as behavior; for FTL-DAgger, use
+to the training set. For BC-iid, use the expert as behavior; for Stagger, use
 the current learner. This gives iid samples within a fixed-policy batch. Log
 the transitions required to obtain them separately. A faster exact-occupancy
 sampler can be a validated implementation option, but its resource counts must
@@ -204,7 +204,7 @@ Pilot candidates are [CartPole-v1](https://gymnasium.farama.org/environments/cla
 and [MountainCar-v0](https://gymnasium.farama.org/environments/classic_control/mountain_car/).
 Select two confirmatory environments using prespecified expert-quality,
 misspecification, numerical-stability, and runtime gates. Do not select them by
-the sign of the FTL-DAgger versus BC-iid result. CartPole is a useful inexpensive
+the sign of the Stagger versus BC-iid result. CartPole is a useful inexpensive
 candidate; it may nevertheless be nearly realizable by a simple linear policy.
 MountainCar's useful control rules can also be simple. Freeze the selected
 environments and restrictions before confirmatory seeds are run.
@@ -274,10 +274,10 @@ result.
 
 | Arm | Collection behavior | Training data | Primary fit |
 | --- | --- | --- | --- |
-| FTL-DAgger | Learner only, beta = 0 | Aggregate retained learner-state labels | Cold unregularized refit |
+| Stagger | Learner only, beta = 0 | Aggregate retained learner-state labels | Cold unregularized refit |
 | BC-iid | Expert only, beta = 1 | Aggregate retained fresh expert-state labels | Same cold unregularized refit |
 | Fixed BC | Fixed offline expert dataset | Reuse its selected subset | Same unregularized objective |
-| Optional FTRL | Learner only, beta = 0 | Same aggregation rule as FTL | Prespecified regularization, secondary |
+| Optional FTRL | Learner only, beta = 0 | Same aggregation rule as Stagger | Prespecified regularization, secondary |
 
 Cold refitting means recreating both model weights and optimizer state at each
 fit, including momentum/adaptive moments and stopping state. Match loss,
@@ -286,7 +286,7 @@ arms. Record fitting failures and attained objectives. Finite SGD on a nonconvex
 model is an approximate implementation of FTL, not an exact offline oracle.
 The current BC trainer also defaults to entropy regularization of 0.001.
 Expose and set this coefficient to zero for the proposed unregularized primary
-comparison, along with zero L2 for FTL and both BC arms. That experiment hook
+comparison, along with zero L2 for Stagger and both BC arms. That experiment hook
 is proposed work; the baseline-default PR does not silently change its loss.
 Do not call FTRL unregularized FTL or allow a secondary FTRL configuration to
 replace the primary comparison after results are seen.
@@ -295,7 +295,7 @@ CURRENT versus PROPOSED fitting caveats. In the current runner, fixed BC uses
 batch size min(32, N) on its N retained samples, while the round-based arms
 use min(32, samples_per_round). The first fit uses the policy constructor's
 initialization, whereas later cold resets reinitialize trainable parameters
-with Xavier uniform weights and zero biases. The current FTL-DAgger versus
+with Xavier uniform weights and zero biases. The current Stagger versus
 BC-iid comparison shares both rules, so it is internally matched. The proposed
 comparison that includes fixed BC must resolve both differences before its
 optimization can be called matched. This is remaining implementation work.
@@ -311,7 +311,7 @@ Use deterministic expert labels in the primary experiment. State separately
 whether learner behavior samples its action distribution or takes argmax. A
 beta of zero removes expert action mixing; it does not by itself make learner
 actions deterministic. Use the same prespecified learner behavior convention
-for FTL and FTRL. The exact toy uses deterministic class policies.
+for Stagger and FTRL. The exact toy uses deterministic class policies.
 
 A stochastic-expert or stochastic-learner experiment is optional and separate.
 For stochastic labels, distinguish approximating the conditional label
@@ -332,7 +332,7 @@ training observations, with candidate checkpoints
 grid, which must be frozen before confirmation. To limit repeated cold fits,
 pilot 16 retained states per round from 16 distinct trajectories. A maximum
 budget of 4,096 then needs 256 fits rather than 4,096. Use the same batch size
-for FTL-DAgger and BC-iid; keep a small batch-size sensitivity check in the
+for Stagger and BC-iid; keep a small batch-size sensitivity check in the
 cheap controlled MDP. Evaluate at the six budget checkpoints with 100 fixed
 evaluation episodes per classical checkpoint, rather than at every round.
 Record all required policies separately if evaluating the episode-level mixture.
@@ -385,7 +385,7 @@ may produce different retained dataset sizes across methods and must say so.
 
 ## Statistics, reporting, and negative outcomes
 
-The primary comparison is FTL-DAgger versus BC-iid at the frozen final retained
+The primary comparison is Stagger versus BC-iid at the frozen final retained
 budget in each selected classical task. Report task return in its native units
 with higher-is-better signs stated explicitly. For the toy, report lower-is-
 better cost, expert-relative gap, and class-relative excess cost separately.

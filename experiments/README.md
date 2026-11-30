@@ -13,12 +13,17 @@ brew install coreutils gnu-getopt parallel
 Use `bash experiments/run_bc_iid_experiments.sh` from an activated Python
 runtime inside tmux. It validates the implementation, runs a short smoke test,
 then completes classical training and plots. Atari runs only with `RUN_ATARI=1`. Defaults:
-five seeds, 1,000 classical rounds, 200 Atari rounds, one retained sample per
+ten seeds, 50 evaluation episodes per point, 1,000 classical rounds, 200 Atari rounds, one retained sample per
 round, and a minimum of one trajectory per round. The default algorithms are
 `ftl ftrl bc bc_prefix`; `bc_iid` and `bc_pool` require an explicit `ALGOS`
 override. All round-loop baselines default to cold refits of weights and
-optimizer state. FTL/FTRL use beta zero from the first rollout; BC-iid uses
+optimizer state. Stagger/FTRL use beta zero from the first rollout; BC-iid uses
 beta one for expert-only collection.
+
+Figures use **Stagger** and **BC-prefix**. Saved results retain the compatible
+method keys `ftl` and `bc_prefix`. Routine reports omit seed-count/evaluation-count
+sensitivity comparisons and paired-return-difference diagnostic figures unless
+explicitly requested. Archived figures preserve their original bytes and labels.
 
 Classical and Atari round-loop runs retain a checkpoint at round 0 and after
 **every training round**, independently of evaluation. Linear policies save only
@@ -118,7 +123,7 @@ hash and all experiment settings.
 
 ## Scripts
 
-### FTL, FTRL, BC-iid, and fixed BC
+### Stagger, FTRL, BC-iid, and fixed BC
 
 The learning-curve and coverage sweeps run `ftl`, `ftrl`, `bc_prefix`, and `bc` by default.
 BC-iid replaces the former `bc_dagger` growing-dataset baseline.
@@ -126,7 +131,7 @@ BC-iid replaces the former `bc_dagger` growing-dataset baseline.
 BC-iid collects fresh complete trajectories using the same expert policy as BC,
 with deterministic expert actions throughout every round. It uniformly samples
 `--samples-per-round` distinct trajectories and one state from each
-(default 1), accumulates them, and trains with FTL's zero-L2 objective, optimizer,
+(default 1), accumulates them, and trains with Stagger's zero-L2 objective, optimizer,
 cold-start setting, and early-stopping rules. Evaluation uses the current learned
 policy: once before training, then after the first, scheduled, and final rounds.
 
@@ -134,11 +139,11 @@ policy: once before training, then after the first, scheduled, and final rounds.
 complete trajectories per round, default 1. Extra trajectories are collected
 when needed to supply the retained sample count. The learning-curve x-axis counts
 retained training observations, not all environment steps or expert queries.
-FTL/FTRL default to learner-only rollouts (`--beta-rampdown 0`). A positive
+Stagger/FTRL default to learner-only rollouts (`--beta-rampdown 0`). A positive
 `--beta-rampdown` explicitly restores linear expert mixing for an ablation.
 
 Fixed BC defaults to `prefix`: it keeps the first transitions in temporal order
-from its expert dataset. FTL/FTRL and BC-iid default to `uniform`.
+from its expert dataset. Stagger/FTRL and BC-iid default to `uniform`.
 `--subsample-strategy uniform` explicitly selects uniform sampling for BC too;
 `--subsample-strategy prefix` is available for runs that exclude BC-iid.
 BC-iid always requires uniform sampling. Training minibatches may still shuffle;

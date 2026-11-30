@@ -1,4 +1,4 @@
-"""Experiment runner for FTL vs FTRL vs BC comparison.
+"""Experiment runner for Stagger vs FTRL vs BC comparison.
 
 Runs all (env × algo × seed) combinations with multiprocessing parallelism.
 Results are saved as JSON files for downstream plotting.
@@ -60,9 +60,9 @@ EXPERT_TRAINING_SEED = 0
 EVAL_PROTOCOL = "dense-early-periodic-evaluation/2"
 EVAL_INTERVAL = 20
 EVAL_INITIAL_ROUNDS = 60
-EVAL_EPISODES = 10
+EVAL_EPISODES = 50
 
-# BC fit rule shared by fixed BC and each round of FTL/FTRL/BC-iid/DAgger. `FIT_RULE_PLATEAU` trains on all retained labels (no
+# BC fit rule shared by fixed BC and each round of Stagger/FTRL/BC-iid/DAgger. `FIT_RULE_PLATEAU` trains on all retained labels (no
 # held-out split) until the exact training NLL stops improving: after at
 # least `FIT_MIN_EPOCHS` epochs, stop when it fell by at most
 # `FIT_PLATEAU_REL_TOL_RULE` (relative) over the last
@@ -166,7 +166,7 @@ def pairs_sha256(obs: np.ndarray, acts: np.ndarray) -> str:
     return digest.hexdigest()
 # Methods whose round-t data never depend on the learner: a fit that is not
 # evaluated cannot influence anything later, so it is skipped
-# (``skip_unreported_fits``). FTL/FTRL collect with the learner and fit every
+# (``skip_unreported_fits``). Stagger/FTRL collect with the learner and fit every
 # round.
 DATA_INDEPENDENT_ALGOS = ("bc_iid", "bc_prefix", "bc_pool")
 
@@ -233,7 +233,7 @@ def _free_memory() -> None:
 
         ctypes.CDLL("libc.so.6").malloc_trim(0)
     except (OSError, AttributeError):
-        pass  # Not Linux or libc not found — skip silently
+        pass  # Not Linux or libc not found, skip silently
 
 
 def resolve_envs(
@@ -840,7 +840,7 @@ def _compute_val_nll(
 
     Thin wrapper over ``eval_utils.compute_sampled_action_ce`` that adds
     the empty-slice ``inf`` convention. ``batch_size`` is accepted for
-    backwards-compatible call sites but ignored — the underlying helper
+    backwards-compatible call sites but ignored, the underlying helper
     chooses its own batching.
     """
     del batch_size  # underlying helper handles batching
@@ -1130,7 +1130,7 @@ def _holdout_fit(bc_trainer, config, full_transitions, train_idx, val_idx):
 
     # 7. Restore best weights (if we ever saw an improvement). Note: only the
     #    policy state_dict is restored. The BC optimizer (Adam) keeps its
-    #    accumulated momentum state from epochs after the best one — this is a
+    #    accumulated momentum state from epochs after the best one, this is a
     #    known compromise of restore-best patterns. Acceptable for warm-start
     #    DAgger; revisit if we observe instability in wave-1 traces.
     if best_state is not None:
@@ -1149,7 +1149,7 @@ def _holdout_fit(bc_trainer, config, full_transitions, train_idx, val_idx):
 
     # Compute the actually-best logged val NLL across the trajectory. This
     # differs from `best_val` when the very first val_nll was finite but
-    # subsequent ones never beat it by `min_delta` — in that case `best_state`
+    # subsequent ones never beat it by `min_delta`, in that case `best_state`
     # stays None but the trajectory still has finite values worth reporting.
     finite_traj = [v for v in val_nll_trajectory if math.isfinite(v)]
     val_nll_best = min(finite_traj) if finite_traj else None
@@ -1741,7 +1741,7 @@ def _run_dagger_variant(
     evaluation_venv=None,
     deferred_expert_label: bool = False,
 ) -> List[Dict[str, Any]]:
-    """Run FTL, FTRL, BC-iid, BC-prefix or BC-pool on shared mechanics.
+    """Run Stagger, FTRL, BC-iid, BC-prefix or BC-pool on shared mechanics.
 
     Every algorithm routed here uses the same configurable FTRL trainer, the
     same aggregation of retained round samples and the same on-policy
@@ -1763,7 +1763,7 @@ def _run_dagger_variant(
     collection plus training and on evaluation; an exception it raises stops
     the run. A separate evaluation environment enables explicitly seeded
     evaluations without changing the training environment. Deferred labeling
-    is the one-episode, one-label, learner-only FTL protocol.
+    is the one-episode, one-label, learner-only Stagger protocol.
     """
     if deferred_expert_label and (
         config.algo != "ftl"
@@ -1773,7 +1773,7 @@ def _run_dagger_variant(
         or venv.num_envs != 1
         or offline_data is not None
     ):
-        raise ValueError("Deferred labeling requires learner-only FTL with one label per episode")
+        raise ValueError("Deferred labeling requires learner-only Stagger with one label per episode")
 
     def evaluate_policy(budget: int, final: bool) -> Dict[str, Any]:
         eval_kwargs = (
@@ -2518,7 +2518,7 @@ def build_configs(args: argparse.Namespace) -> List[ExperimentConfig]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Run FTL vs FTRL vs BC experiments on classical MDPs",
+        description="Run Stagger vs FTRL vs BC experiments on classical MDPs",
     )
     parser.add_argument("--envs", nargs="+", default=None, help="Environments to test")
     parser.add_argument(
@@ -2535,7 +2535,7 @@ def main():
         choices=ALL_ALGOS,
         help="Algorithms to run",
     )
-    parser.add_argument("--seeds", type=int, default=5, help="Number of random seeds")
+    parser.add_argument("--seeds", type=int, default=10, help="Number of random seeds")
     parser.add_argument(
         "--n-rounds",
         type=int,

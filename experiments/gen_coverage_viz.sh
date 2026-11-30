@@ -17,7 +17,7 @@ fi
 COV_DIR="$PLOT_ROOT/coverage"
 RUNTIME_DIR="$PLOT_ROOT/runtime"
 CACHE_DIR="$RESULTS_DIR/dqn_cache"
-DATASET_SEEDS="${COVERAGE_SEEDS:-$(seq 0 $((${SEEDS:-5} - 1)))}"
+DATASET_SEEDS="${COVERAGE_SEEDS:-$(seq 0 $((${SEEDS:-10} - 1)))}"
 TSNE_SEEDS="${TSNE_SEEDS:-0 1 2}"
 ALGO_ARGS=()
 if [ -n "${ALGOS:-}" ]; then

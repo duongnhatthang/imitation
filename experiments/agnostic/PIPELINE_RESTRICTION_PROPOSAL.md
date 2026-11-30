@@ -24,14 +24,14 @@ bound, and the toy is in [`EXPLAINER_BINS_AUDIT_TOY.md`](EXPLAINER_BINS_AUDIT_TO
   replaced by 0).
 - Deadline: the original one, 2026-10-07 01:01 UTC. At most 4 workers.
 - Proposed target main design (not approved; never started automatically):
-  8 envs x 2 conditions (full, restricted) x 3 methods (FTL, fixed BC,
+  8 envs x 2 conditions (full, restricted) x 3 methods (Stagger, fixed BC,
   BC-iid) x 5 seeds (original `--seeds 5` default) = 240 runs.
 
 ## 1. Original pipeline facts relied on (read from code)
 
 - `create_linear_policy` deep-copies the expert, freezes all but `action_net`,
   re-inits `action_net`; the full class contains the expert. Torch is seeded
-  after expert load. `_run_dagger_variant` (FTL beta 0; BC-iid beta 1, one
+  after expert load. `_run_dagger_variant` (Stagger beta 0; BC-iid beta 1, one
   uniform state per expert episode) and `_run_bc` both build through it.
 - `_run_bc` does ONE final fit on the chronological pool and returns one point.
 - Eval: 100 deterministic learner episodes, expert labels the same obs; CE via
@@ -59,7 +59,7 @@ bound, and the toy is in [`EXPLAINER_BINS_AUDIT_TOY.md`](EXPLAINER_BINS_AUDIT_TO
   Fixed BC: one canonical pool shared by both conditions. BC-iid: share/replay
   one independently collected one-state-per-expert-episode stream, or use
   dedicated reset/selection streams; require data-hash equality across
-  conditions. FTL collection intentionally differs (learner visitation). Keep
+  conditions. Stagger collection intentionally differs (learner visitation). Keep
   physical sharing (one stored artifact, compute saved) separate from logical
   standalone runs (each run reads it as its own). The exact minimal collector
   or cache change must be reviewed before implementation.
@@ -122,7 +122,7 @@ rows are unapproved candidates.
 | Taxi | passenger in taxi: pool destination Y with B | Navigation and drop-off may differ |
 | Blackjack | usable-ace block := [1,0] | Soft vs hard totals may get different hit/stick |
 
-Masks are fixed before any FTL result and never changed because a method loses.
+Masks are fixed before any Stagger result and never changed because a method loses.
 
 ## 6. Certification
 
@@ -157,14 +157,14 @@ Masking alone does not guarantee a nonrealizable setting.
   early stop on, outer early stop off, eval every 10 rounds with 100
   episodes, original 500-step limit, existing qualified expert unchanged.
   Fixed BC: one chronological pool collected once and shared by full and
-  restricted, cold prefix fits for the curve. FTL beta 0, warm start false;
+  restricted, cold prefix fits for the curve. Stagger beta 0, warm start false;
   all other settings as in the previous pipeline. Bounds: 2 h per job, at
   most 4 workers, 6 h for the whole stage, and the original hard deadline
   2026-10-07 01:01 UTC. New identity, checkpoint round-trip, and mask-audit
   gates run first. If the audit shows no expert conflicts for x := 0, the
   mask is recorded "restriction uncertified" and we consult before claiming
   agnosticity or replacing it. Goal: measure cost and validate the pipeline
-  and the observation effect, not select a design where FTL wins. Cap
+  and the observation effect, not select a design where Stagger wins. Cap
   changes may be considered (user allowed), but no exact cap is approved; this
   step keeps the cap unchanged to isolate the mask.
 - Candidate main seeds: 3100..3104, disjoint from pilot seed 300 and from the
@@ -184,7 +184,7 @@ Masking alone does not guarantee a nonrealizable setting.
   not because returns are low. If triggered: grid {3e-4, 1e-3, 3e-3} chosen by a
   neutral excluded supervised-fit calibration (held-out NLL on the common fixed
   expert pool, pilot seeds), one frozen choice shared by all methods and both
-  conditions per env. Never selected on FTL return or FTL advantage.
+  conditions per env. Never selected on Stagger return or Stagger advantage.
 - No gating or dropping: low full-condition return for any method is diagnosed
   (fit: training CE; coverage/generalization: on-policy CE vs expert-pool CE)
   and reported. All 8 envs stay in.
@@ -205,7 +205,7 @@ Masking alone does not guarantee a nonrealizable setting.
 ## 8. Analysis
 
 - Primary: original curves (normalized return, rollout CE, disagreement).
-- Additive predeclared comparison: paired-by-seed FTL - BC and FTL - BC-iid per
+- Additive predeclared comparison: paired-by-seed Stagger - BC and Stagger - BC-iid per
   condition; interaction = restricted minus full, seed-bootstrap CI per env.
 - Additive efficiency: rounds to a common predeclared per-env target, the same
   for all methods (not reached is recorded), and AUC over a common budget range.

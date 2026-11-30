@@ -394,7 +394,7 @@ TAMPER = {
         lambda r: _final(r)["train_costs_at_checkpoint"]["ftl"].update(
             expert_action_entries=33
         ),
-        "FTL counters",
+        "Stagger counters",
     ),
     "initial_history": (
         lambda r: r["ftl_behavior_tables"][0].__setitem__(0, 1),

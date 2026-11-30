@@ -427,7 +427,7 @@ def test_prefix_checkpoints_and_evaluation_match_offline(
 # ---------------------------------------------------------------------------
 
 
-def test_eval_seed_fixes_episodes_and_default_is_unchanged(cartpole):
+def test_eval_seed_fixes_episodes_and_uses_default_count(cartpole):
     policy = policy_utils.create_linear_policy(cartpole.expert)
     runs = []
     for k in (1, 2):
@@ -454,7 +454,7 @@ def test_eval_seed_fixes_episodes_and_default_is_unchanged(cartpole):
     )
     assert "eval_seed" not in legacy
     assert "evaluation_episode_seeds" not in legacy
-    assert len(legacy["episode_returns"]) == rex.EVAL_EPISODES == 10
+    assert len(legacy["episode_returns"]) == rex.EVAL_EPISODES == 50
 
 
 def test_paired_episode_seeds_are_distinct_and_wrap_modulo_2_32():
@@ -588,7 +588,7 @@ def test_round_eval_declares_the_deterministic_rollout_it_ran(
     )
     (call,) = calls
     assert call["deterministic"] is True
-    assert call["n_episodes"] == rex.EVAL_EPISODES == 10
+    assert call["n_episodes"] == rex.EVAL_EPISODES == 50
     assert record["evaluation_deterministic"] is call["deterministic"]
     assert len(record["episode_returns"]) == rex.EVAL_EPISODES
     if eval_seed is None:

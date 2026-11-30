@@ -25,11 +25,11 @@ not implemented.
   theta_dot kept), applied before the frozen features on every path. Building
   the mask draws no random numbers, so the head initialization is identical
   across conditions.
-- Methods: FTL (beta 0), fixed BC, BC-iid. Six runs: 3 methods x 2
+- Methods: Stagger (beta 0), fixed BC, BC-iid. Six runs: 3 methods x 2
   restrictions.
 - 1000 rounds or labels, 1 sample per round, lr 1e-3, up to 20 epochs per fit
   with the original held-out NLL early stopping, outer early stopping off,
-  warm start off, FTL L2 0.
+  warm start off, Stagger L2 0.
 - Evaluation after round 1, every 10 rounds and at the end: 100 deterministic
   episodes, normalized return, learner and expert rollout cross-entropy,
   disagreement, raw episode returns, and a checkpoint that stores its
@@ -46,7 +46,7 @@ The `data` job acquires, once, what full and restricted runs share:
   fixed-BC learning curve, not an extra method.
 - BC-iid stream: 1000 independent complete expert episodes, one uniformly
   selected pre-action state from each. BC-iid replays it in order, one state
-  per round, through the same trainer as FTL.
+  per round, through the same trainer as Stagger.
 - Baselines: 500 deterministic expert episodes and 500 random episodes, as in
   `env_baselines.compute_baselines`, on a dedicated environment.
 
@@ -54,7 +54,7 @@ Pool, stream and baselines use dedicated seed streams, independent of each
 other and of evaluation. Stored data keep full-state observations and expert
 labels. Runs verify file and content digests before starting and record the
 prefix digest at every evaluated budget; BC-iid also verifies that the data it
-trained on equal the stream. FTL data differ by design (learner visitation).
+trained on equal the stream. Stagger data differ by design (learner visitation).
 Physical acquisition is charged to the data job; each run reports its logical
 consumption separately.
 
@@ -130,7 +130,7 @@ names the operation that was in flight (`interruption.in_flight_operation`).
   and resets; its expert predict calls are null unless the measurement
   finished).
 - Run: `config` (with `mixture: false`), `data` digests, `records` (every
-  round for FTL and BC-iid, every evaluated budget for fixed BC, with wall
+  round for Stagger and BC-iid, every evaluated budget for fixed BC, with wall
   time), `trained_pairs_sha256`, and `accounting`:
   - `observed`: env steps, resets and finished episodes counted by the run's
     environment wrapper when a step or reset returns. These are exact physical

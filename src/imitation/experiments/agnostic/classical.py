@@ -8,14 +8,14 @@ uniformly selected pre-action observation labelled by the expert. Its labels
 are diagnostic only and never reach training.
 
 ``run-cell`` runs one (env, representation, seed) cell that jointly produces
-FTL-DAgger (learner behavior, beta 0, deferred expert labels on selected
+Stagger (learner behavior, beta 0, deferred expert labels on selected
 states only), BC-iid (expert behavior, beta 1, cached labels), and fixed BC
 (the same exact fit on the shared BC-iid prefix, an equality control). All
 arms use the same exact majority-table learner (`quantized.fit_table`). The
 cell reports representation-restricted results; any misspecification
 certificate comes separately from ``audit``.
 
-Fit accounting: FTL and BC-iid each fit once per round. Fixed BC really fits
+Fit accounting: Stagger and BC-iid each fit once per round. Fixed BC really fits
 once more at every checkpoint; those fits and their time are physical training
 costs (``train_fixed_bc``), which share no env or oracle cost with BC-iid. A
 standalone offline fixed BC run at budget B would acquire what BC-iid acquired
@@ -85,7 +85,7 @@ DEFAULT_DELTA = 0.05 / 6
 DEFAULT_BUDGET = 4096
 DEFAULT_BATCH = 16
 DEFAULT_CHECKPOINTS = (128, 256, 512, 1024, 2048, 4096)
-DEFAULT_EVAL_EPISODES = 100
+DEFAULT_EVAL_EPISODES = 50
 PROGRESS_INTERVAL_SECONDS = 30.0
 
 # Env reset seeds of different phases come from disjoint ranges.
@@ -860,7 +860,7 @@ class CellRun:
             i = select_index(self.train_uniforms[j], ep.length)
             if arm == "ftl":
                 # Deferred annotation: only the selected state is labelled.
-                self.guard.check("deferred FTL expert annotation")
+                self.guard.check("deferred Stagger expert annotation")
                 label = int(self.expert.label(ep.observations[i][None], costs)[0])
             else:
                 label = ep.actions[i]
@@ -1026,7 +1026,7 @@ class CellRun:
         }
         history = [np.asarray(t, np.int64) for t in self.ftl_behavior_tables]
         entry["ftl_mixture"] = {
-            "label": "episode-uniform mixture of FTL behavior policies pi_0..pi_{R-1}",
+            "label": "episode-uniform mixture of Stagger behavior policies pi_0..pi_{R-1}",
             "n_policies": rounds,
             "mixture_indices": mixture,
             "eval": self._evaluate(
@@ -1142,7 +1142,7 @@ def run_cell(
         },
         "estimand": "episode-normalized: one uniform pre-action state per "
         "independent complete episode; not fixed-horizon occupancy",
-        "pairing": "FTL and BC-iid share train reset seeds and selection "
+        "pairing": "Stagger and BC-iid share train reset seeds and selection "
         "uniforms; all evaluated policies share eval reset seeds",
         "preparation_config_sha256": identity["config_sha256"],
         "expert_sha256": identity["expert_sha256"],

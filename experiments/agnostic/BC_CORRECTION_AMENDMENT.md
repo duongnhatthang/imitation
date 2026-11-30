@@ -20,7 +20,7 @@
 >   runs long enough for the restricted learning curves to plateau. The
 >   proposed comparison is sketched in
 >   [`STUDY_RESULTS.md`](STUDY_RESULTS.md#proposed-next-comparison-not-approved).
-> - The user has asked that FTL mixture evaluation be off by default in future
+> - The user has asked that Stagger mixture evaluation be off by default in future
 >   work. That is an intended future default only; it is not implemented.
 > - Episode length: the user asked to consider both longer training and
 >   longer environment episode time limits. Any time-limit comparison would
@@ -41,11 +41,11 @@ This file records the fixed-BC error in the agnostic study and one possible
 way to add the intended fixed-BC baseline as an append-only addendum.
 Current diagnostic results are in [`STUDY_RESULTS.md`](STUDY_RESULTS.md);
 their fixed-BC parts were an alias and have been removed, and their
-FTL-DAgger versus BC-iid parts stand as diagnostic results.
+Stagger versus BC-iid parts stand as diagnostic results.
 
 ## 1. What was wrong
 
-The agnostic study was meant to compare FTL-DAgger with two baselines, BC-iid
+The agnostic study was meant to compare Stagger with two baselines, BC-iid
 and fixed BC, at equal retained-label budgets B. The executed "fixed BC" refit
 the first B labels of BC-iid's own stream (one uniformly selected state from
 each of B independent expert episodes) and reused BC-iid's evaluation. It
@@ -104,7 +104,7 @@ exact dynamic-programming evaluation. Campaign hard cap
 reselected.
 
 The toy secondary batch-sensitivity check (320 cells) gets no fixed-BC
-addendum. It remains a secondary, descriptive FTL-DAgger versus BC-iid
+addendum. It remains a secondary, descriptive Stagger versus BC-iid
 result; its old fixed-BC fields are the alias and are invalid.
 
 ## 4. Common random numbers and pairing
@@ -115,7 +115,7 @@ none of it is authorized or implemented.*
 No new randomness and no choices:
 
 - Classical fixed-BC episode j is reset with the existing frozen training
-  reset seed j of that cell, which is also the reset seed of FTL-DAgger and
+  reset seed j of that cell, which is also the reset seed of Stagger and
   BC-iid episode j. Because the expert and the dynamics are deterministic,
   fixed-BC episode j reproduces BC-iid episode j exactly; the addendum checks
   this.
@@ -131,7 +131,7 @@ No new randomness and no choices:
 
 ## 5. Append-only sidecars and identity gates
 
-Original FTL-DAgger and BC-iid raw results, manifests, analyses, and figures
+Original Stagger and BC-iid raw results, manifests, analyses, and figures
 are immutable. Each corrected fixed-BC result is a new sidecar record bound
 to the sha256 of the original cell (classical) or seed (toy) result it
 extends. Legacy producer and analyzer source files stay byte-identical so the
@@ -149,7 +149,7 @@ other methods; the affected condition is held pending diagnosis.
    reset seeds recomputed from the frozen streams equal the base record.
 3. **Replay.** Every pool episode j reproduces the base BC-iid episode j:
    length, and the bin and label at its recorded selection index.
-4. **Re-evaluation.** The stored FTL-DAgger final and BC-iid final tables at
+4. **Re-evaluation.** The stored Stagger final and BC-iid final tables at
    all six checkpoints are re-evaluated on the same 100 evaluation reset
    seeds and must reproduce every stored per-episode return, length, and
    disagreement exactly. This validates reuse of both whole curves. Its cost
@@ -176,7 +176,7 @@ is recorded as an observation, never required and never an error.
 - Fixed-BC cost is never attributed to BC-iid, and BC-iid's acquisition is
   never reported as fixed BC's.
 - The total study spend sums every distinct piece of work: the original
-  FTL-DAgger, BC-iid, and mixture work, the wasted `bc_iid_refit_alias` fits,
+  Stagger, BC-iid, and mixture work, the wasted `bc_iid_refit_alias` fits,
   the new fixed-BC work, the new validation re-evaluation, and all earlier
   stages. Failed and partial attempts are included.
 - The previously reported "logical standalone fixed BC" cost described the
@@ -191,15 +191,15 @@ resamples, bootstrap seed 20260930, whole training seeds as the resampling
 unit, and one seed-index matrix shared by every contrast.
 
 - **Classical primary contrasts** at B = 4096, paired by seed, native return:
-  (1) FTL final minus BC-iid final; (2) FTL final minus fixed BC.
+  (1) Stagger final minus BC-iid final; (2) Stagger final minus fixed BC.
 - **Original family** (contrast 1 over the 4 conditions): reported
   unchanged at 98.75%, labeled as the original prespecified family.
 - **Amended family** (both contrasts over the 4 conditions, 8 tests):
   Bonferroni 99.375%, reported for all 8, including contrast 1 again at
   this level. Any claim that involves fixed BC uses the amended family.
-- **Toy**: original 6-test family (BC-iid cost minus FTL final cost,
+- **Toy**: original 6-test family (BC-iid cost minus Stagger final cost,
   kappa 1, alpha > 0, each H and alpha, balanced q) at 99.1667%; amended
-  12-test family adding fixed-BC cost minus FTL final cost, at 99.5833%.
+  12-test family adding fixed-BC cost minus Stagger final cost, at 99.5833%.
 - Significant and null results are both reported. Neither family is chosen
   by its effect. BC-iid versus fixed BC, learning curves, areas, and
   disagreements are secondary, unadjusted, and descriptive.
@@ -210,19 +210,19 @@ unit, and one seed-index matrix shared by every contrast.
   nominal state is redrawn independently at every step. Chronological fixed
   BC and BC-iid therefore have the same data law in the toy, and their
   learned policies are expected to coincide. The toy still tests the
-  interactive-recovery hypothesis (FTL-DAgger against each expert-data
+  interactive-recovery hypothesis (Stagger against each expert-data
   baseline). It cannot show a temporal-correlation penalty of fixed BC
   relative to BC-iid.
 - In the classical tasks, fixed BC differs from BC-iid both in trajectory
   correlation and in its state weighting (all states of a few trajectories
   versus one state from each of many). The addendum cannot separate these two
   causes, and no additional baseline is proposed to do so.
-- The Acrobot severe condition was a floor for FTL-DAgger and BC-iid; a floor
+- The Acrobot severe condition was a floor for Stagger and BC-iid; a floor
   for fixed BC would be reported as degenerate, not as a null.
 
 ## 9. Disclosure and proposed freeze procedure
 
-This is a post-result correction. The FTL-DAgger and BC-iid results were
+This is a post-result correction. The Stagger and BC-iid results were
 inspected before this proposal. The definition comes from the original
 fixed-BC code and the user's specification, not from any data; no corrected
 fixed-BC outcome has been computed or inspected. Nothing has been frozen. If

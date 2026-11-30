@@ -212,7 +212,7 @@ and match the raw record.
   visits, which can be a very different distribution.
 - It does **not** bound return, and it does not say how far below the
   expert's return a bin policy must fall.
-- It does **not** guarantee that FTL-DAgger beats BC-iid.
+- It does **not** guarantee that Stagger beats BC-iid.
 
 ### A different kind of check for continuous masks
 
@@ -319,9 +319,9 @@ BC-iid (one uniformly chosen state from each independent expert episode)
 therefore never receives a label at R. Its action for "recovery" comes from
 the data-free default: the lowest action id, which is canonical action 0.
 
-### FTL-DAgger's own rollouts can reach R
+### Stagger's own rollouts can reach R
 
-FTL-DAgger lets the current learner act and asks the expert to label one
+Stagger lets the current learner act and asks the expert to label one
 uniformly chosen state from each episode. The learner's unavoidable mistake at
 N1 sends it to R (when kappa > 0), and when the chosen state is at R the
 expert's label there is q. Every label at R is q, because the expert is
@@ -329,7 +329,7 @@ deterministic, so once at least one retained label falls at R, the majority
 table picks q at "recovery".
 
 This is an opportunity, not a guarantee for every finite run. Learning q
-requires that FTL-DAgger's retained samples actually include an R state,
+requires that Stagger's retained samples actually include an R state,
 which depends on the learner making the normal mistake, reaching R, and the
 randomly chosen label time landing there. Its normal action also depends on
 the retained normal labels having the expected majority (more N0 than N1).
@@ -345,9 +345,9 @@ What was **observed** is a separate, finite-run statement. In the recorded
 primary runs (kappa = 1, alpha in {0.02, 0.1, 0.3}, H in {16, 64}, budget
 4096 labels, 100 seeds, both orientations):
 
-- with q = 0, BC-iid and FTL-DAgger ended with the same rule, and the paired
+- with q = 0, BC-iid and Stagger ended with the same rule, and the paired
   difference was exactly 0;
-- with q = 1, FTL-DAgger ended with action q at R (its final class excess
+- with q = 1, Stagger ended with action q at R (its final class excess
   was 0), while BC-iid kept the wrong action at R.
 
 These are recorded results at the reported budget, not a guarantee for every
@@ -368,7 +368,7 @@ kappa = 1.
   action happens to be called 0. The recorded results passed the
   orientation invariance check.
 - **kappa = 0**: a wrong normal action never leads to R, so nobody visits R.
-  In the recorded runs the final FTL-DAgger and BC-iid policies matched
+  In the recorded runs the final Stagger and BC-iid policies matched
   exactly (the toy shares random draws between the methods, and with
   kappa = 0 both see the same normal states).
 - **alpha = 0**: N1 never occurs, so there is no ambiguity and the setting is

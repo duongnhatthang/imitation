@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Learning-curves sweep over the 8 classical MDPs.
 #
-# Scope: classical env-group × $EXP_ALGOS × 5 seeds, CPU-only
+# Scope: classical env-group × $EXP_ALGOS × 10 seeds, CPU-only
 # (these MDPs ignore GPU per run_experiment.py device selection).
 #
 # Settings: samples_per_round=1, n_rounds=1000, bc_n_epochs=20,
@@ -62,7 +62,7 @@ if [ -n "${ENVS:-}" ]; then ENV_SEL=(--envs ${ENVS}); else ENV_SEL=(--env-group 
 python -m imitation.experiments.ftrl.run_experiment \
     "${ENV_SEL[@]}" \
     --algos "${ALGO_SEL[@]}" \
-    --seeds 5 \
+    --seeds 10 \
     --samples-per-round 1 \
     --n-rounds 1000 \
     --bc-n-epochs 20 \

@@ -221,10 +221,10 @@ AUDIT_ARRAYS = {
 }
 ARMS = ("ftl_final", "bc_iid_final", "ftl_mixture")
 ARM_LABELS = {
-    "ftl_final": "FTL-DAgger final post-update policy",
+    "ftl_final": "Stagger final post-update policy",
     "bc_iid_final": "BC-iid final policy",
     "fixed_bc": "fixed BC (alias: same table and evaluation as BC-iid)",
-    "ftl_mixture": "FTL episode-level mixture (sampled, pi_0..pi_{R-1})",
+    "ftl_mixture": "Stagger episode-level mixture (sampled, pi_0..pi_{R-1})",
 }
 INT_COSTS = tuple(
     f.name for f in dataclasses.fields(classical.Costs) if f.name != "elapsed_seconds"
@@ -726,20 +726,20 @@ def cell_consistency(
     fb, fl, _ = data["ftl"]
     history = rec.get("ftl_behavior_tables")
     if not (isinstance(history, list) and len(history) == rounds):
-        return p + ["FTL behavior history is not one table per round"], {}
+        return p + ["Stagger behavior history is not one table per round"], {}
     if history[0] != [0] * k:
-        p.append("FTL initial behavior policy is not the all-zero table")
+        p.append("Stagger initial behavior policy is not the all-zero table")
     for r in range(1, rounds):
         if (
             history[r]
             != erm_table(count_matrix(fb[: r * batch], fl[: r * batch], k, a)).tolist()
         ):
-            p.append("FTL behavior table {} is not the ERM refit".format(r))
+            p.append("Stagger behavior table {} is not the ERM refit".format(r))
             break
     if rec.get("ftl_behavior_table_sha256") != [
         quantized.table_sha256(np.asarray(t)) for t in history
     ]:
-        p.append("FTL behavior table hashes differ")
+        p.append("Stagger behavior table hashes differ")
 
     costs = rec.get("costs") or {}
     totals = {
@@ -781,7 +781,7 @@ def cell_consistency(
             tables["{}_final".format(arm)] = table.tolist()
         if n < budget and tables["ftl_final"] != history[n // batch]:
             p.append(
-                "{}: final FTL table is not the next behavior policy".format(where)
+                "{}: final Stagger table is not the next behavior policy".format(where)
             )
         fixed = entry.get("fixed_bc") or {}
         bc = entry.get("bc_iid_final") or {}
@@ -849,7 +849,7 @@ def cell_consistency(
         )
         if snap["ftl"] != want_ftl:
             p.append(
-                "{}: FTL counters differ from its retained episodes (expert "
+                "{}: Stagger counters differ from its retained episodes (expert "
                 "entries must equal B)".format(where)
             )
         if snap["bc_iid"] != want_bc:
@@ -1495,8 +1495,8 @@ def analyze(
                         "reference_floor": floor,
                     },
                     "primary": {
-                        "estimand": "FTL final post-update mean return minus BC-iid "
-                        "mean return at B={}, paired by training seed "
+                        "estimand": "Stagger final post-update mean return minus "
+                        "BC-iid mean return at B={}, paired by training seed "
                         "(native units, higher is better)".format(budgets[-1]),
                         "pointwise_level": conf,
                         "family_level": family,
@@ -1703,7 +1703,7 @@ def make_figures(
         handles, labels = axes[0][0].get_legend_handles_labels()
         fig.legend(handles, labels, loc="outside lower center", ncol=2, fontsize=8)
         fig.suptitle(
-            "Final policies and FTL mixture; bands are pointwise {:.0%} "
+            "Final policies and Stagger mixture; bands are pointwise {:.0%} "
             "seed-bootstrap intervals. Points are measured checkpoints only.".format(
                 conf
             ),
@@ -1746,9 +1746,9 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         "## Hypothesis and design",
         "",
         "Hypothesis under test: at the frozen final retained-label budget, "
-        "FTL-DAgger (learner-driven collection, expert labels only at selected "
+        "Stagger (learner-driven collection, expert labels only at selected "
         "states) reaches higher task return than BC-iid (expert-driven "
-        "collection) for the same restricted learner. An FTL advantage is not "
+        "collection) for the same restricted learner. A Stagger advantage is not "
         "assumed; a null or negative difference is a legitimate outcome.",
         "",
         "Aliasing is imposed by a fixed, predeclared quantizer: the learner sees "
@@ -1843,7 +1843,7 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         lines += [
             "## Primary paired estimates",
             "",
-            "FTL final minus BC-iid mean return at B={} in native units (higher "
+            "Stagger final minus BC-iid mean return at B={} in native units (higher "
             "is better), {} training seeds. Intervals resample whole training "
             "seeds ({} resamples); evaluation episodes are never treated as "
             "training replicates. Family intervals are approximate Bonferroni over "
@@ -1887,7 +1887,8 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
             "",
             "## Mixture versus final policy",
             "",
-            "| env | rep | FTL mixture minus FTL final at final B | pointwise |",
+            "| env | rep | Stagger mixture minus Stagger final at final B "
+            "| pointwise |",
             "| --- | --- | --- | --- |",
         ]
         for c in res["conditions"]:
@@ -1937,7 +1938,7 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
             "",
         ]
         lines += [
-            "Equal retained B does not mean equal oracle cost: FTL spends one "
+            "Equal retained B does not mean equal oracle cost: Stagger spends one "
             "expert entry per retained label, while BC-iid spends one per "
             "expert-driven step. The second figure plots measured points against "
             "entries actually spent; performance between points is not measured.",
@@ -1946,7 +1947,7 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
     lines += [
         "## Limits and negative outcomes",
         "",
-        "- No agnostic guarantee is claimed for FTL-DAgger, and no FTL win is "
+        "- No agnostic guarantee is claimed for Stagger, and no Stagger win is "
         "assumed. A null, negative or representation-specific difference is "
         "reported as is.",
         "- Classical episodes have variable length; samples target the "

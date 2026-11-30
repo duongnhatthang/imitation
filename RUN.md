@@ -3,9 +3,9 @@
 Activate the experiment Python environment, then run
 `bash experiments/run_bc_iid_experiments.sh` inside tmux. The default campaign
 runs classical environments with `ftl ftrl bc bc_iid`, cold refits, and zero
-expert mixing for FTL/FTRL. BC-iid always collects expert trajectories.
+expert mixing for Stagger/FTRL. BC-iid always collects expert trajectories.
 
-Defaults are five seeds, 1,000 classical rounds, one retained sample from each
+Defaults are ten seeds, 50 evaluation episodes per point, 1,000 classical rounds, one retained sample from each
 of one complete trajectory per round, and no outer early stopping.
 `bc_prefix` and `bc_pool` remain explicit opt-in algorithms.
 

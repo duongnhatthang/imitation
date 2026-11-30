@@ -14,7 +14,7 @@
 # Overrides (env vars):
 #   ENVS           space-separated env ids               (default "CartPole-v1")
 #   N_ROUNDS       DAgger rounds ~= states/algo for t-SNE density  (default 1000)
-#   SEEDS          number of seeds                        (default 5)
+#   SEEDS          number of seeds                        (default 10)
 #   N_GPUS         GPUs for the runner (classical is CPU) (default 0)
 #   COVERAGE_SEED  which seed's states feed the coverage/mu plots (default 0)
 #   EXP_LC_COVERAGE  output dir (default experiments/learning_curves/coverage)
@@ -38,7 +38,7 @@ source experiments/paths.sh
 
 ENVS="${ENVS:-CartPole-v1}"
 N_ROUNDS="${N_ROUNDS:-1000}"
-SEEDS="${SEEDS:-5}"
+SEEDS="${SEEDS:-10}"
 N_GPUS="${N_GPUS:-0}"
 COVERAGE_SEED="${COVERAGE_SEED:-0}"
 

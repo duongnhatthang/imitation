@@ -2,7 +2,7 @@
 
 Each layer has nominal states N0, N1 (drawn as N_z, z ~ Bernoulli(alpha)) and a
 recovery state R. The learner sees only the mode (nominal or recovery), so its
-class is the four deterministic policies (a_N, a_R). FTL-DAgger (beta = 0) is
+class is the four deterministic policies (a_N, a_R). Stagger (beta = 0) is
 compared with BC-iid (beta = 1) and a matching fixed-BC control using exact
 count-based ERM, real vectorized rollouts, and exact matrix-DP evaluation.
 
@@ -59,7 +59,7 @@ SEMANTICS = {
     "time T uniform on 0..H-1 drawn independently of transitions, then refits "
     "to give pi_(n+1). The last round may be partial so the retained total "
     "equals the budget exactly.",
-    "ftl": "FTL-DAgger, beta = 0: the current deterministic learner acts.",
+    "ftl": "Stagger, beta = 0: the current deterministic learner acts.",
     "bc_iid": "beta = 1: the deterministic expert acts; refit every round.",
     "bc_fixed": "Fit once at checkpoint B on the first B retained labels of the "
     "shared expert stream (acquisition order, no later labels). A matching "
@@ -69,7 +69,7 @@ SEMANTICS = {
     "and shared by BC-iid and BC-fixed. Their logical counters describe the "
     "data each arm consumes and are not additive.",
     "annotation": "Counted at the expert oracle as action entries actually "
-    "requested, not vectorized calls. deferred: the FTL rollout requests "
+    "requested, not vectorized calls. deferred: the Stagger rollout requests "
     "labels only at selected states. full_trajectory: it requests labels at "
     "every visited state and discards unselected ones. The expert driver "
     "requests an action for every state it acts in and the retained label "
@@ -94,11 +94,11 @@ SEMANTICS = {
     "checkpoint schedule; bc_fixed is fit only at checkpoints (null otherwise).",
     "tapes": "Per (seed, horizon, round), selection times, nominal uniforms and "
     "slip uniforms come from separate streams, with a fixed value per "
-    "episode/time whether or not it is consumed. FTL and the expert stream "
+    "episode/time whether or not it is consumed. Stagger and the expert stream "
     "share tapes (common random numbers). Variants of alpha, kappa, q and "
     "orientation with equal seed and horizon also share tapes: they are "
     "paired, not independent replicates.",
-    "behavior_mixture": "Uniform mixture over FTL behavior policies "
+    "behavior_mixture": "Uniform mixture over Stagger behavior policies "
     "pi_1..pi_N (each round weighted equally, including a partial last round; "
     "not label-weighted), drawn once per episode. Its cost equals "
     "H * (approximation_term + regret / N).",
@@ -404,7 +404,7 @@ def run_cell(
     record: Optional[Dict[str, Any]] = None,
     on_round: Optional[Callable[[], None]] = None,
 ) -> Dict[str, Any]:
-    """Run FTL-DAgger, BC-iid and fixed BC for one condition and seed.
+    """Run Stagger, BC-iid and fixed BC for one condition and seed.
 
     ``tie_order`` is a diagnostic hook for symmetry checks; the CLI always uses
     the canonical order. ``record`` is filled in place so that a caller keeps

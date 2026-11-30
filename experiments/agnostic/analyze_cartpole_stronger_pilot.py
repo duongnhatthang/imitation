@@ -32,7 +32,7 @@ checked against the manifests and each other. The archived six-job manifest was
 never executed and is refused by the per-stage job sets.
 
 Offline BC is one fit on the whole 1,000-label pool and one evaluation per
-observation condition, drawn as a flat reference. FTL and BC-iid record every
+observation condition, drawn as a flat reference. Stagger and BC-iid record every
 round 0..1000 and evaluate rounds 0, 1, 10, ..., 1000; only those four curves set
 the matched label budget. Failed, partial, cancelled and missing outcomes stay
 visible; unknown quantities stay null.
@@ -86,7 +86,8 @@ evaluation_point = _hist.evaluation_point  # checks normalized_return, keeps sto
 png = _hist.png
 num = _hist.num
 METRICS = _hist.METRICS
-METHOD_LABEL = _hist.METHOD_LABEL
+# The pinned historical bytes keep the old "FTL" label; figures use Stagger.
+METHOD_LABEL = {**_hist.METHOD_LABEL, "ftl": "Stagger"}
 COLOR = _hist.COLOR
 
 # ------------------------------------------------------------ protocol constants
@@ -915,7 +916,7 @@ def check_run(job_id, rec, data, expected, job_limit):
     shared = rec["accounting"]["shared_acquisition"]
     kind = SHARED_DATASET[method]
     if kind is None:
-        require(shared is None, f"{job_id}: FTL records shared acquisition")
+        require(shared is None, f"{job_id}: Stagger records shared acquisition")
     else:
         require(
             shared["dataset"] == kind
@@ -1035,7 +1036,7 @@ def check_accounting(job_id, rec, complete, fits, evals, method):
 
     Flags are never trusted on their own: observed steps must equal completed
     collection plus evaluation steps plus unfinished work, and exact totals are
-    accepted only when the record finished with nothing unattributed. Only FTL
+    accepted only when the record finished with nothing unattributed. Only Stagger
     collects in the run; BC-iid ``collection_steps`` repeat the reused stream and
     are not run work.
     """
@@ -1212,7 +1213,7 @@ def online_curve(job_id, rec, data, exp, complete):
         if method == "ftl":
             require(
                 steps > prev_steps and r["trajectories_collected_this_round"] >= 1,
-                f"{where}: FTL collected no new expert-labeled steps",
+                f"{where}: Stagger collected no new expert-labeled steps",
             )
             prev_steps = steps
         else:
@@ -1695,7 +1696,8 @@ def report(s):
         f"Producer protocol `{PROTOCOL}`, training seed {SEED}, mask `{MASK}` "
         "(cart position x and pole angular velocity theta_dot set to 0 before the "
         "learner's frozen features; the expert reads full observations). Methods: "
-        f"offline BC (one fit on the whole {N_LABELS:,}-label pool), BC-iid and FTL. "
+        f"offline BC (one fit on the whole {N_LABELS:,}-label pool), BC-iid and "
+        "Stagger. "
         "This report summarizes stored measurements only. It makes no claim beyond "
         "this one training seed.",
         "",
@@ -1871,7 +1873,7 @@ def report(s):
     ]
     out += [
         "| Job | Controller state | Controller wall s | Recorded setup s | Recorded "
-        "total s | Collection and training s | Offline fit s | Evaluation s | FTL "
+        "total s | Collection and training s | Offline fit s | Evaluation s | Stagger "
         "collection steps | Evaluation steps | Counts are |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
@@ -1900,7 +1902,7 @@ def report(s):
     for key, name in (
         ("controller_elapsed_seconds", "Controller wall seconds"),
         ("run_observed_env_steps", "Run environment steps observed"),
-        ("ftl_in_run_collection_env_steps", "FTL in-run collection steps"),
+        ("ftl_in_run_collection_env_steps", "Stagger in-run collection steps"),
         ("evaluation_env_steps", "Evaluation environment steps"),
     ):
         v = new[key]

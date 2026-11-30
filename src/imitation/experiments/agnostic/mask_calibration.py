@@ -78,7 +78,7 @@ random binning`` below):
 
 /2 replaced /1, which required every method to pass the effect gate and
 rejected on any single compressed method; /1 could reject a mask only because
-one method (say FTL) stayed robust, which selects benchmarks against an
+one method (say Stagger) stayed robust, which selects benchmarks against an
 informative result.
 
 * Evidence: every one of `REQUIRED_METHODS` must have a final ``full`` and

@@ -293,7 +293,7 @@ _JOB_DIR_RE = re.compile(r"^(data-seed\d+|run-.+-seed\d+)$")
 
 PLOT_METRICS = ("normalized_return", "disagreement_rate", "rollout_cross_entropy")
 METRICS = PLOT_METRICS + ("expert_rollout_cross_entropy",)
-METHOD_LABEL = {"ftl": "FTL", "bc_iid": "BC-iid", "bc": "Fixed offline BC"}
+METHOD_LABEL = {"ftl": "Stagger", "bc_iid": "BC-iid", "bc": "Fixed offline BC"}
 OBS_LABEL = {
     "identity": "full observation",
     MASK: "learner-only mask (cart position and pole angular velocity zeroed)",
@@ -523,7 +523,7 @@ def check_design(raw, expected):
     for key, value in want.items():
         require(_json_equal(d.get(key), value), f"frozen design: {key} differs")
     require(sorted(d.get("methods") or []) == sorted(METHODS), "frozen design: methods")
-    require(d.get("ftl_beta") == 0, "frozen design: FTL beta is not 0")
+    require(d.get("ftl_beta") == 0, "frozen design: Stagger beta is not 0")
     require(_finite(d.get("entropy_weight")), "frozen design: entropy weight")
     for key in ("reference_data_sha256", "expert_sha256", "source_sha256", "task_sha256"):
         require(_is_sha(d.get(key)), f"frozen design: {key} is not a SHA-256")
@@ -1189,7 +1189,7 @@ def check_run(job_id, key, rec, sha, data, bundle, mj, design, expected, ctx):
     shared = (rec.get("accounting") or {}).get("shared_acquisition")
     kind = SHARED_DATASET[method]
     if kind is None:
-        require(shared is None, f"{job_id}: FTL claims a shared acquisition")
+        require(shared is None, f"{job_id}: Stagger claims a shared acquisition")
     else:
         require(
             isinstance(shared, dict)
@@ -1277,7 +1277,7 @@ def check_run(job_id, key, rec, sha, data, bundle, mj, design, expected, ctx):
                     and steps > prev
                     and _is_int(r.get("trajectories_collected_this_round"))
                     and r["trajectories_collected_this_round"] >= 1,
-                    f"{where}: FTL collected no new learner-state labels",
+                    f"{where}: Stagger collected no new learner-state labels",
                 )
                 prev = steps
             else:
@@ -1481,8 +1481,8 @@ def aggregate(curves, bc):
 def paired_differences(curves, bc):
     """Per-seed differences first, then mean and training-seed SE.
 
-    FTL minus BC-iid at every shared budget; FTL minus the same-seed fixed-BC
-    value (flat, 1,000 labels) at every FTL budget.
+    Stagger minus BC-iid at every shared budget; Stagger minus the same-seed fixed-BC
+    value (flat, 1,000 labels) at every Stagger budget.
     """
     out = {}
     for r in RESTRICTIONS:
@@ -1573,7 +1573,7 @@ def curves_figure(online, flat):
         ax.set_xlim(-15, N_LABELS + 15)
         ax.grid(alpha=0.3)
     handles = [
-        Line2D([], [], color=COLOR["ftl"], lw=2.5, label="FTL"),
+        Line2D([], [], color=COLOR["ftl"], lw=2.5, label="Stagger"),
         Line2D([], [], color=COLOR["bc_iid"], lw=2.5, label="BC-iid"),
         Line2D(
             [], [], color=COLOR["bc"], lw=2.5,
@@ -1714,8 +1714,8 @@ def report(s):
     w("| Mask | Contrast | Normalized return | Disagreement | Learner CE (nats) |")
     w("|---|---|---|---|---|")
     for r in RESTRICTIONS:
-        for name, label in (("ftl_minus_bc_iid", "FTL minus BC-iid"),
-                            ("ftl_minus_fixed_bc", "FTL minus fixed offline BC")):
+        for name, label in (("ftl_minus_bc_iid", "Stagger minus BC-iid"),
+                            ("ftl_minus_fixed_bc", "Stagger minus fixed offline BC")):
             row = s["paired_final"][r][name]
             w(f"| {TABLE_OBS[r]} | {label} | {_pm(row['normalized_return'])} | "
               f"{_pm(row['disagreement_rate'])} | {_pm(row['rollout_cross_entropy'])} |")
@@ -1746,7 +1746,7 @@ def report(s):
     w("")
     w(f"- 30 learner runs: {num(c['new_runs']['controller_elapsed_seconds']['sum'], 0)} s; "
       f"run environment steps {num(c['new_runs']['observed_env_steps']['sum'])}, "
-      f"of which evaluation {num(c['new_runs']['evaluation_env_steps']['sum'])} and FTL "
+      f"of which evaluation {num(c['new_runs']['evaluation_env_steps']['sum'])} and Stagger "
       f"in-run collection {num(c['new_runs']['ftl_in_run_collection_env_steps']['sum'])}; "
       f"{num(c['new_runs']['fits']['sum'])} fits, {num(c['new_runs']['epochs']['sum'])} epochs.")
     w(f"- 5 per-seed data jobs: {num(c['new_data']['controller_elapsed_seconds']['sum'], 0)} s; "

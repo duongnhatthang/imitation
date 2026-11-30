@@ -31,7 +31,7 @@ training uses a separate fixed seed, so whichever cell first fills the cache
 does not choose a different expert. Result metadata binds settings and source
 fingerprints; changed protocols require new output directories.
 
-The default coverage difference compares FTL with BC-iid. Coverage plots and
+The default coverage difference compares Stagger with BC-iid. Coverage plots and
 runtime figures use saved artifacts and cannot by themselves establish a causal
 improvement from interactive data collection.
 

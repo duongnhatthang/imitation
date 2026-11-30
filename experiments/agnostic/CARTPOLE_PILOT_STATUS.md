@@ -9,7 +9,7 @@
 > reference. BC-prefix and BC-pool are not active comparisons and get no extra
 > plots. The actual historical cost is retained: the worker time and counts
 > below include all 101 fits and evaluations per job. The 640-label common
-> budget is unchanged when computed from the four FTL and BC-iid curves only;
+> budget is unchanged when computed from the four Stagger and BC-iid curves only;
 > offline BC at 1,000 labels is not label matched to it. Mentions below of
 > fixed-BC prefixes or curves describe the historical execution.
 >
@@ -78,8 +78,8 @@ retain 1,000 labels, but their acquisition is different:
 
 Their content hashes differ, so fixed BC and BC-iid do not share data. Within
 each of these two methods, the full and masked runs consume the same
-respective fixed pool or stream. FTL data are not shared: each FTL learner
-collects expert labels on its own visited states, so the full and masked FTL
+respective fixed pool or stream. Stagger data are not shared: each Stagger learner
+collects expert labels on its own visited states, so the full and masked Stagger
 runs train on different states. The original normalization measurement used
 500 expert and 500 random episodes, yielding returns 500.0 and 22.95.
 
@@ -88,10 +88,10 @@ runs train on different states. The original normalization measurement used
 | Method | Full observations | Cart position hidden |
 | --- | --- | --- |
 | Fixed BC | Complete, 1,000 labels | Complete, 1,000 labels |
-| FTL | Timed out; last saved training labels 646, last evaluation 640 | Timed out; last saved training labels 717, last evaluation 710 |
+| Stagger | Timed out; last saved training labels 646, last evaluation 640 | Timed out; last saved training labels 717, last evaluation 710 |
 | BC-iid | Timed out; last saved training labels 670, last evaluation 670 | Timed out; last saved training labels 690, last evaluation 690 |
 
-The four FTL and BC-iid jobs were stopped by the external two-hour limit. The
+The four Stagger and BC-iid jobs were stopped by the external two-hour limit. The
 controller ended, and the remote tmux session was independently verified as
 ended. No job was restarted and no limit was extended. The four timeout JSON
 snapshots still say `running`, with `snapshot.final=false`; the campaign
@@ -108,7 +108,7 @@ no six-way comparison at 1,000 labels exists.
 
 **All saved post-training evaluations hit the return ceiling.** Every saved
 post-training evaluation of all six runs contains 100 episode returns of 500.
-This ceiling on the observed return metric cannot show an FTL return
+This ceiling on the observed return metric cannot show a Stagger return
 advantage, and it is not evidence of one. The independent Codex and verified
 Opus 5.5 reviews found no evidence of an expert-head or evaluation-policy
 mix-up. Saved heads changed during training and differ from the expert;
@@ -127,7 +127,7 @@ is a plausible explanation for the ceiling, not a measured causal conclusion.
 | **Total** | **35,760.55** |
 
 The total is 9.93349 worker-hours. Of the learner time, the two completed BC
-jobs used 6,643.72 seconds and the two timed-out FTL jobs used 14,400.35
+jobs used 6,643.72 seconds and the two timed-out Stagger jobs used 14,400.35
 seconds. Worker time is summed across jobs; it is not elapsed time, GPU hours
 or money.
 
@@ -142,14 +142,14 @@ and the scratch data. The report generator does not repeat that audit; it
 performs only the narrower checks listed in the Provenance section of
 [`CARTPOLE_PILOT_RESULTS.md`](CARTPOLE_PILOT_RESULTS.md).
 
-Forward-pass-only checks of every stored FTL label matched the full-state
+Forward-pass-only checks of every stored Stagger label matched the full-state
 expert: 648 full and 720 masked samples, with zero mismatches. These scratch
 sample counts exceed the saved progress (646 and 717 labels); the additional
 scratch samples do not prove that the corresponding fits completed.
 
 ### Optimizer mismatch and interpretation limits
 
-The previous pipeline gives FTL and BC-iid minibatches of one throughout
+The previous pipeline gives Stagger and BC-iid minibatches of one throughout
 these runs, while fixed BC uses up to 32. It also fits the round-loop methods
 after every label, while fixed BC fits only the 101 plotted prefixes. Thus
 fixed BC and BC-iid differ in optimizer work as well as data acquisition.
@@ -158,7 +158,7 @@ limitation on every comparison in this pilot, and must not be silently
 changed as a runtime-only adjustment.
 
 For example, at the 300-label full-observation fit, the recorded 20 epochs
-imply 6,000 optimizer steps for FTL/BC-iid versus 180 for fixed BC. These
+imply 6,000 optimizer steps for Stagger/BC-iid versus 180 for fixed BC. These
 counts are derived from source and recorded epochs, not separate optimizer
 instrumentation. Per-phase timers cover different work and are not clean
 optimizer benchmarks.
@@ -167,7 +167,7 @@ Two additional limits apply to analysis. Evaluation episodes are not paired
 across runs, and later round-loop head initializations can diverge because
 collection and fitting consume random numbers differently. For each method,
 the initial head matches across observation conditions; for fixed BC and
-BC-iid (not FTL), the training data also match. Neither establishes common
+BC-iid (not Stagger), the training data also match. Neither establishes common
 randomness at all later rounds. On-policy cross-entropy and disagreement describe each
 learner's own visited states.
 

@@ -1,4 +1,4 @@
-"""Learning-rate calibration sweep for FTL+DAgger.
+"""Learning-rate calibration sweep for Stagger.
 
 Finds the best learning rate per environment by sweeping LR values and
 detecting when the disagreement rate saturates (T_sat).  Results are saved
@@ -317,7 +317,7 @@ def print_sweep_summary(calibration: Dict[str, Any]) -> None:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="LR calibration sweep for FTL+DAgger",
+        description="LR calibration sweep for Stagger",
     )
     parser.add_argument("--envs", nargs="+", default=None)
     parser.add_argument(
@@ -395,7 +395,7 @@ def main():
     logger.info(f"Total obs per cell: {args.total_obs}")
     logger.info(f"Saturation metric: {args.saturation_metric}")
 
-    # Build configs: FTL only, one per (env, lr, sp, seed)
+    # Build configs: Stagger only, one per (env, lr, sp, seed)
     all_configs = []
     for env_name in envs:
         for lr in args.lr_values:

@@ -4,7 +4,7 @@
 # action_net (the same architecture as the classical learning-curves sweep,
 # via run_experiment's --policy-mode linear).
 #
-# Scope: atari-zoo x 4 algos x 5 seeds = 140 runs, GPU. run_experiment shares
+# Scope: atari-zoo x 4 algos x 10 seeds = 280 runs, GPU. run_experiment shares
 # N_GPUS across the CPU workers via its gpu_queue (worker w -> gpu w % N_GPUS).
 #
 # Settings: policy_mode=linear, samples_per_round=1, inner-ES on, outer-ES off
@@ -148,7 +148,7 @@ python -m imitation.experiments.ftrl.run_experiment \
     "${ENV_SEL[@]}" \
     --policy-mode linear \
     --algos "${ALGO_SEL[@]}" \
-    --seeds 5 \
+    --seeds 10 \
     --samples-per-round 1 \
     --n-rounds "$N_ROUNDS" \
     --output-dir "$RESULTS_DIR" \

@@ -19,7 +19,7 @@ changed.
   `cart_position_angular_velocity_zero` (learner sees `[0, x_dot, theta, 0]`).
   These are the only run choices. `cart_position_zero` stays registered
   only so historical checkpoints load.
-- Methods: fixed offline BC, BC-iid, FTL. 3 x 2 = six runs, all fresh,
+- Methods: fixed offline BC, BC-iid, Stagger. 3 x 2 = six runs, all fresh,
   including the full-observation controls.
 - Learner: the existing linear policy (expert clone, frozen features,
   reinitialized `action_net`), mask applied before the frozen features on
@@ -27,7 +27,7 @@ changed.
   references (expert 500, random 22.95) are the existing ones.
 - 1000 labels, 1 per round, lr 1e-3, at most 20 epochs per fit, held-out
   NLL early stopping with its original fallback for small data, outer early
-  stopping off, `warm_start` false, beta 0 for FTL, mixture off.
+  stopping off, `warm_start` false, beta 0 for Stagger, mixture off.
 - Evaluation: 100 deterministic episodes, normalized return unchanged.
   Online: round 0, 1, every 10, and 1000. Fixed BC: once.
 - Not part of this contract: BC-prefix or BC-pool, any second mask, extra
@@ -35,7 +35,7 @@ changed.
 
 ## Methods
 
-| | Fixed BC | BC-iid | FTL |
+| | Fixed BC | BC-iid | Stagger |
 |---|---|---|---|
 | Labels | stored pool: complete expert episodes, first 1000 transitions in order | stored stream: one uniform state from each of 1000 independent expert episodes, replayed one per round | collected in run: one learner-controlled episode per round, expert labels, one uniform state kept |
 | Data held | all 1000 | exactly t after round t | exactly t after round t |
@@ -48,8 +48,8 @@ hash), the effective batch, logical acquisition cost and separate fit and
 evaluation timers.
 
 For analysis of these runs: the x-axis is the number of labels trained on.
-BC-iid and FTL are curves. Fixed BC is a frozen policy drawn as a flat line,
-labelled as using all 1000 labels, not as a value at each x. FTL's expert
+BC-iid and Stagger are curves. Fixed BC is a frozen policy drawn as a flat line,
+labelled as using all 1000 labels, not as a value at each x. Stagger's expert
 queries are a separate cost, not the x-axis.
 
 ## Batching (actual behavior)

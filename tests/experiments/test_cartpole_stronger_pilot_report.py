@@ -992,7 +992,7 @@ def test_timed_out_run_stays_visible_and_sets_matched_budget(pilot):
     report = result["texts"][sp.REPORT]
     assert "timed_out" in report and "1,000" in report
     assert "not a total" in report
-    assert "saved evaluations of an unfinished run (FTL, cart position" in report
+    assert "saved evaluations of an unfinished run (Stagger, cart position" in report
 
 
 def test_failed_and_missing_records_are_accounted_not_imputed(pilot):

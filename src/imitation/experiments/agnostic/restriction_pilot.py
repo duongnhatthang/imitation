@@ -1513,7 +1513,7 @@ def _experiment_config(
         bc_n_epochs=BC_EPOCHS if bc_n_epochs is None else bc_n_epochs,
         eval_interval=eval_interval,
         eval_episodes=(
-            (run_experiment.EVAL_EPISODES if capacity else 100)
+            run_experiment.EVAL_EPISODES
             if eval_episodes is None
             else eval_episodes
         ),

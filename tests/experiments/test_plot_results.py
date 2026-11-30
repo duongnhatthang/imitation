@@ -1758,7 +1758,7 @@ def test_plot_env_normalized_return_linear_fixed_view_unclipped(
     assert ret_ax.get_yscale() == "linear"
     assert ret_ax.get_ylim() == YLIM
     assert dis_ax.get_yscale() == "log"  # other metrics keep their settings
-    (line,) = _ftl_lineset(ret_ax, "FTL+DAgger")
+    (line,) = _ftl_lineset(ret_ax, "Stagger")
     means = [np.mean(v) for v in by_round]
     np.testing.assert_allclose(line.get_ydata(), means, rtol=0, atol=1e-12)
     sems = [np.std(v, ddof=1) / np.sqrt(3) for v in by_round]

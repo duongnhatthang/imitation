@@ -68,7 +68,7 @@ def _config(algo, tmp_path, **overrides):
 
 def test_protocol_constants():
     assert run_experiment.EVAL_INTERVAL == 20
-    assert run_experiment.EVAL_EPISODES == 10
+    assert run_experiment.EVAL_EPISODES == 50
     assert run_experiment.EVAL_PROTOCOL == "dense-early-periodic-evaluation/2"
 
 
@@ -83,14 +83,35 @@ def test_config_defaults_and_validation(tmp_path):
     config = _config("ftl", tmp_path)
     assert config.eval_episodes == 1
     assert config.final_eval_episodes is None
+    defaults = vars(config).copy()
+    defaults.pop("eval_episodes")
+    assert ExperimentConfig(**defaults).eval_episodes == 50
     with pytest.raises(ValueError):
         _config("ftl", tmp_path, eval_episodes=0)
     with pytest.raises(ValueError):
         _config("ftl", tmp_path, final_eval_episodes=0)
 
 
-def test_cli_defaults():
-    import argparse
+@pytest.mark.parametrize(
+    "capacity,override,episodes",
+    [(True, None, 50), (True, 10, 10), (False, None, 50)],
+)
+def test_evaluation_defaults_preserve_explicit_counts(
+    tmp_path, capacity, override, episodes
+):
+    from imitation.experiments.agnostic import restriction_pilot
+
+    config = restriction_pilot._experiment_config(
+        "ftl", 0, 20, 20, tmp_path, capacity=capacity, eval_episodes=override
+    )
+    assert config.eval_episodes == episodes
+
+
+@pytest.mark.parametrize(
+    "overrides,seeds,episodes",
+    [([], 10, 50), (["--seeds", "2", "--eval-episodes", "10"], 2, 10)],
+)
+def test_cli_defaults_and_explicit_overrides(overrides, seeds, episodes):
     import sys
 
     parsed = {}
@@ -100,7 +121,7 @@ def test_cli_defaults():
         raise SystemExit(0)
 
     old = sys.argv
-    sys.argv = ["run_experiment", "--envs", "CartPole-v1"]
+    sys.argv = ["run_experiment", "--envs", "CartPole-v1", "--algos", "ftl", *overrides]
     original = run_experiment.build_configs
     run_experiment.build_configs = capture
     try:
@@ -112,10 +133,13 @@ def test_cli_defaults():
     args = parsed["args"]
     assert args.eval_interval == 20
     assert args.eval_initial_rounds == 60
-    assert args.eval_episodes == 10
+    assert args.seeds == seeds
+    assert args.eval_episodes == episodes
     assert args.final_eval_episodes is None
     configs = original(args)
-    assert configs and all(c.eval_episodes == 10 for c in configs)
+    assert len(configs) == seeds
+    assert [c.seed for c in configs] == list(range(seeds))
+    assert all(c.algo == "ftl" and c.eval_episodes == episodes for c in configs)
 
 
 @pytest.mark.parametrize("algo", ["ftl", "bc_iid"])

@@ -147,7 +147,7 @@ def plot_env_sweep(
     )
 
     # Title line 1: env name
-    fig.text(0.5, 0.99, f"{env_name} — LR Sweep (FTL+DAgger)",
+    fig.text(0.5, 0.99, f"{env_name}: LR Sweep (Stagger)",
              ha="center", va="top", fontsize=13, fontweight="bold")
     # Title line 2: method
     fig.text(0.5, 0.965, method_str,

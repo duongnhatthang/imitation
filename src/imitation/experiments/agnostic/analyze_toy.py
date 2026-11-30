@@ -638,7 +638,7 @@ def _cross_cell_checks(
                     and ftl["retained_counts"] == bc["retained_counts"]
                     and sum(ftl["retained_counts"][1]) == 0,
                     "{} u={} B={}".format(where, u, snap["retained_labels"]),
-                    "no-shift FTL and BC-iid trained outputs differ",
+                    "no-shift Stagger and BC-iid trained outputs differ",
                 )
 
 
@@ -1044,8 +1044,8 @@ def analyze(
         "n_seeds": n_seeds,
         "seed_labels": ["seed-{}".format(s) for s in sorted(data)],
         "inference_orientation": an["inference_orientation"],
-        "sign_convention": "bc_minus_ftl = BC-iid cost minus FTL cost; positive "
-        "means FTL has lower (better) cost. Class excess differences equal cost "
+        "sign_convention": "bc_minus_ftl = BC-iid cost minus Stagger cost; positive "
+        "means Stagger has lower (better) cost. Class excess differences equal cost "
         "differences because both arms share the exact class optimum.",
         "bootstrap": {
             "method": "percentile bootstrap of the mean over whole training-seed "
@@ -1168,7 +1168,7 @@ def make_figures(results: Dict[str, Any], manifest: Dict[str, Any], out: pathlib
                 ax.set_ylabel("J(pi) - J_B* (lower is better)")
                 ax.grid(alpha=0.25)
         arms = [
-            Line2D([], [], color="#52514e", linestyle="-", label="FTL-DAgger final"),
+            Line2D([], [], color="#52514e", linestyle="-", label="Stagger final"),
             Line2D([], [], color="#52514e", linestyle="--", label="BC-iid"),
         ]
         fig.legend(
@@ -1180,8 +1180,8 @@ def make_figures(results: Dict[str, Any], manifest: Dict[str, Any], out: pathlib
         save(fig, name)
 
     fig, axes = grid_axes(
-        "Agnostic toy: paired BC-iid minus FTL-DAgger final cost by q "
-        "(positive favors FTL)"
+        "Agnostic toy: paired BC-iid minus Stagger final cost by q "
+        "(positive favors Stagger)"
     )
     styles = {"q0": ":", "q1": "-.", "balanced": "-"}
     for r, h in enumerate(g["horizons"]):
@@ -1219,7 +1219,7 @@ def make_figures(results: Dict[str, Any], manifest: Dict[str, Any], out: pathlib
             ax.set_xscale("log", base=2)
             ax.set_title("H = {}, kappa = {:g}".format(h, k))
             ax.set_xlabel("retained labeled observations B")
-            ax.set_ylabel("BC-iid cost - FTL cost")
+            ax.set_ylabel("BC-iid cost - Stagger cost")
             ax.grid(alpha=0.25)
     qs = [
         Line2D([], [], color="#52514e", linestyle=ls, label=s)
@@ -1251,7 +1251,7 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         "",
         "Analysis status: **{}**.".format(summary["analysis_status"]),
         "",
-        "Hypothesis: at a frozen retained-label budget, FTL-DAgger has lower exact "
+        "Hypothesis: at a frozen retained-label budget, Stagger has lower exact "
         "task cost than BC-iid when the learner class is misspecified (alpha > 0) and "
         "mistakes lead to a recoverable state (kappa = 1). The kappa = 0 (no shift) "
         "and alpha = 0 (realizable) conditions are controls.",
@@ -1312,13 +1312,13 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         "## Primary family (balanced q, kappa = 1, alpha > 0, final B)",
         "",
         "Estimate is the mean over {} training seeds of the same-seed paired "
-        "difference BC-iid cost minus FTL-DAgger final post-update cost (positive "
-        "favors FTL). Orientation {} only; orientation 1 was validated as an "
+        "difference BC-iid cost minus Stagger final post-update cost (positive "
+        "favors Stagger). Orientation {} only; orientation 1 was validated as an "
         "exact relabeling and is not counted as extra seeds.".format(
             res["n_seeds"], res["inference_orientation"]
         ),
         "",
-        "| H | alpha | B | J_B* | FTL excess | BC-iid excess | estimate | "
+        "| H | alpha | B | J_B* | Stagger excess | BC-iid excess | estimate | "
         "{:g}% pointwise | Bonferroni {:.4g}% |".format(
             100 * pf["pointwise_level"], 100 * pf["bonferroni_level"]
         ),
@@ -1345,9 +1345,9 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         "",
         "## q-stratified support at final B",
         "",
-        "| H | alpha | kappa | q | FTL final cost | FTL mixture cost | BC-iid "
-        "cost | expert-relative FTL | BC - FTL final | 95% pointwise | "
-        "BC - FTL mixture |",
+        "| H | alpha | kappa | q | Stagger final cost | Stagger mixture cost | BC-iid "
+        "cost | expert-relative Stagger | BC - Stagger final | 95% pointwise | "
+        "BC - Stagger mixture |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     final = m["checkpoints"][-1]
@@ -1423,7 +1423,7 @@ def write_report(summary: Dict[str, Any], path: pathlib.Path) -> None:
         "- Differences depend on q through the data-free prior for the unseen "
         "recovery state (ties go to the smallest canonical policy ID). Both q "
         "variants are reported and balanced within seed.",
-        "- This controlled toy does not show that FTL-DAgger is universally better "
+        "- This controlled toy does not show that Stagger is universally better "
         "than BC-iid, and no MFTPL-P guarantee is tested or implied.",
         "- Intervals are percentile bootstrap intervals over training seeds; "
         "Bonferroni intervals are approximate and exact coverage is not claimed.",
@@ -1449,7 +1449,7 @@ def _accounting(results: Dict[str, Any], manifest: Dict[str, Any]) -> List[Dict]
         rows += [
             {
                 "horizon": h,
-                "arm": "FTL-DAgger",
+                "arm": "Stagger",
                 "retained_labels": final,
                 "expert_action_entries": mean("ftl_expert_action_entries"),
                 "env_transitions": mean("ftl_env_steps"),

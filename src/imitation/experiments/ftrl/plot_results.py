@@ -1,4 +1,4 @@
-"""Plotting for FTL vs FTRL vs BC-iid vs BC experiment results.
+"""Plotting for Stagger vs FTRL vs BC-iid vs BC experiment results.
 
 Generates per-environment figures with 4 subplots (linear x-axis by default):
   1. Rollout cross-entropy on the aggregated D_eval^t buffer (log y)
@@ -52,7 +52,7 @@ ALGO_COLORS: Dict[str, str] = {
 }
 
 ALGO_LABELS: Dict[str, str] = {
-    "ftl": "FTL+DAgger",
+    "ftl": "Stagger",
     "ftrl": "FTRL+DAgger",
     "bc_iid": "BC-iid",
     "bc_pool": "BC-pool",
@@ -792,7 +792,7 @@ RESTRICTION_PANELS: Tuple[Tuple[str, str], ...] = (
 RESTRICTION_LABELS: Dict[str, str] = {
     "bc": "Offline BC (one fit on the full pool)",
     "bc_iid": "BC-iid",
-    "ftl": "FTL+DAgger",
+    "ftl": "Stagger",
     "bc_prefix": "BC-prefix (chronological pool)",
 }
 RESTRICTION_EVAL_EPISODES = 100
@@ -1854,7 +1854,7 @@ def plot_restriction_comparison(
     caveats: Iterable[str] = (),
     seeds: Sequence[int] = RESTRICTION_SEEDS,
 ) -> Dict[str, Any]:
-    """Plot BC, BC-iid, FTL and BC-prefix for one environment and restriction.
+    """Plot BC, BC-iid, Stagger and BC-prefix for one environment and restriction.
 
     Three linear-axis panels (normalized return, disagreement rate, rollout
     cross-entropy) show the across-seed mean +/- 1 SEM at each evaluated
@@ -1975,7 +1975,7 @@ def plot_restriction_comparison(
     rid = group["restriction_id"]
     observation = "Full observation" if rid == "identity" else f"Learner mask: {rid}"
     fig.suptitle(
-        f"{group['env_name']}  |  {observation}  |  BC, BC-iid, FTL, BC-prefix",
+        f"{group['env_name']}  |  {observation}  |  BC, BC-iid, Stagger, BC-prefix",
         fontsize=13,
         fontweight="bold",
         va="top",
@@ -2072,7 +2072,7 @@ def plot_restriction_comparison(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Plot FTL vs FTRL vs BC-iid vs BC experiment results",
+        description="Plot Stagger vs FTRL vs BC-iid vs BC experiment results",
     )
     parser.add_argument(
         "--results-dir",

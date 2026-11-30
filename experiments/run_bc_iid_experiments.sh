@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 source experiments/paths.sh
 export CLASSICAL_ROUNDS="${CLASSICAL_ROUNDS:-1000}"
 export ATARI_ROUNDS="${ATARI_ROUNDS:-200}"
-export SEEDS="${SEEDS:-5}"
+export SEEDS="${SEEDS:-10}"
 export SAMPLES_PER_ROUND="${SAMPLES_PER_ROUND:-1}"
 export TRAJECTORIES_PER_ROUND="${TRAJECTORIES_PER_ROUND:-1}"
 export ALGOS="${ALGOS:-$EXP_ALGOS}"

@@ -37,6 +37,10 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 PROTOCOL = "fit-monitor/1"
 
 
+# Legend names only; rows and tables keep the serialized method keys.
+METHOD_DISPLAY_NAMES = {"ftl": "Stagger", "bc_prefix": "BC-prefix"}
+
+
 def _iter_json(paths: Iterable[pathlib.Path]):
     for path in paths:
         path = pathlib.Path(path)
@@ -191,7 +195,8 @@ def plot(summary: List[Dict[str, Any]], path: pathlib.Path, title: str) -> None:
         series = collections.defaultdict(list)
         for r in summary:
             if r["env"] == env and r["labels"] is not None:
-                label = f"{r['method']} / {r['arm']}"
+                method = METHOD_DISPLAY_NAMES.get(r["method"], r["method"])
+                label = f"{method} / {r['arm']}"
                 if r["width"] is not None:
                     label += f" / width {r['width']}"
                 series[label].append(r)

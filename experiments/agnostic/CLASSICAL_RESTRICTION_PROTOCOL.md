@@ -10,7 +10,7 @@ The generic runner (`task_pilot`) calls the same `restriction_pilot`
 functions with an explicit `RunnerSpec`; nothing is copied or monkeypatched.
 Data job, fixed BC (one cold fit on the whole pool, one evaluation, a flat
 reference), BC-iid (one uniform pre-action state per independent expert
-episode, replayed one per round), FTL (learner rollouts, expert labels,
+episode, replayed one per round), Stagger (learner rollouts, expert labels,
 beta 0), cold refits, linear learner with only `action_net` trained and the
 mask before the frozen features, lr 1e-3, at most 20 epochs, inner early
 stopping on, outer off, `min(32, accumulated)` batches, 100 deterministic
@@ -132,7 +132,7 @@ certificate nor a return bound.
 
 ## Planned analysis: coverage maps (postprocessing only)
 
-Coverage maps for masked offline BC, BC-iid and FTL will use the retained
+Coverage maps for masked offline BC, BC-iid and Stagger will use the retained
 1000-label training datasets, shown in both the original state view and the
 masked-input view, with one shared projection and shared axes across methods.
 Offline BC is one fixed dataset, not a growing prefix. Generic offline BC

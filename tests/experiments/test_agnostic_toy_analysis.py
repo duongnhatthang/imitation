@@ -159,7 +159,7 @@ def test_end_to_end_complete_analysis(study, tmp_path):
     # Accounting comes from the actual ledgers: deferred FTL asks one label per
     # retained state, the shared expert labels every visited state.
     acc = {r["arm"]: r for r in summary["accounting"]}
-    assert acc["FTL-DAgger"]["expert_action_entries"] == BUDGET
+    assert acc["Stagger"]["expert_action_entries"] == BUDGET
     shared = acc["shared expert acquisition (physical)"]
     assert shared["expert_action_entries"] == BUDGET * GRID["horizons"][0]
     assert acc["BC-iid (logical)"]["fits"] == BUDGET // BATCH

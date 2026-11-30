@@ -14,7 +14,7 @@ from imitation.experiments.ftrl import policy_utils, run_experiment
 
 
 def test_dense_early_evaluation_schedule():
-    assert run_experiment.EVAL_EPISODES == 10
+    assert run_experiment.EVAL_EPISODES == 50
     assert run_experiment.eval_rounds(105) == list(range(61)) + [80, 100, 105]
     assert run_experiment.eval_rounds(11, 4, 3) == [0, 1, 2, 3, 4, 8, 11]
     assert run_experiment.eval_rounds(11, 4, 0) == [0, 4, 8, 11]

@@ -97,7 +97,7 @@ def caption(section):
     """Explain the review selection without inferring numerical findings."""
     return {
         "Annotation efficiency": (
-            "BC-growing and interactive learning at matched training annotation budgets. "
+            "BC-prefix and interactive learning at matched training annotation budgets. "
             "Any crossing ratio refers to the first logged seed-mean crossing shown in the source figure."
         ),
         "State binning": (

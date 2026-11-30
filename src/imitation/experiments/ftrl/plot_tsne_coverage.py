@@ -49,6 +49,17 @@ def _sized_jittered_scatter(xs, ys, xrange, yrange, point_size, rng):
     return xs, ys, size, n_uniq
 
 
+# Display names for figure text only. Data, file names and ``algo`` keys keep
+# the historical serialized method keys (``ftl``, ``bc_prefix``).
+ALGO_DISPLAY_NAMES = {"ftl": "Stagger", "bc_prefix": "BC-prefix"}
+
+
+def display_algo(algo) -> str:
+    """Figure label for an algo key, keeping any suffix (``"ftl w32"``)."""
+    head, sep, rest = str(algo).partition(" ")
+    return ALGO_DISPLAY_NAMES.get(head, head) + sep + rest
+
+
 def render_coverage_figure(
     pooled,
     tsne_result,
@@ -113,7 +124,8 @@ def render_coverage_figure(
         )
         uniq = metrics_uniq.get(algo, n_uniq) if metrics_uniq else n_uniq
         ax.set_title(
-            f"{algo}  (n={n_pts}, uniq={uniq}, kNN={metrics_hd.get(algo, 0):.2f})",
+            f"{display_algo(algo)}  (n={n_pts}, uniq={uniq}, "
+            f"kNN={metrics_hd.get(algo, 0):.2f})",
             fontsize=11,
         )
         ax.set_xlim(xlim)
@@ -139,7 +151,7 @@ def render_coverage_figure(
 # Which algorithms each side of the coverage-difference map represents.
 # ``left`` is the interactive side whose occupancy measure we claim is broader;
 # ``right`` is the offline/expert-distribution side it is compared against.
-# Default: FTL-DAgger's {d^{pi_t}} versus BC-iid's d^{pi^E} training data.
+# Default: Stagger's {d^{pi_t}} versus BC-iid's d^{pi^E} training data.
 COVERAGE_DIFF_SIDES = {"left": ("ftl",), "right": ("bc_iid",)}
 
 
@@ -158,9 +170,9 @@ def render_coverage_diff(
     Grids the 2-D embedding and paints each cell by which side occupies it:
     left-only, right-only, both (light gray), or empty (white).
 
-    Defaults to ``COVERAGE_DIFF_SIDES``: FTL-DAgger versus BC-iid. That is the
+    Defaults to ``COVERAGE_DIFF_SIDES``: Stagger versus BC-iid. That is the
     comparison the visitation-overlap claim needs -- BC-iid trains on draws from
-    the expert's own occupancy measure d^{pi^E}, so any region FTL reaches and
+    the expert's own occupancy measure d^{pi^E}, so any region Stagger reaches and
     BC-iid does not is coverage that interaction bought, not coverage that a
     bigger expert dataset would have supplied. Pass ``left_algos`` /
     ``right_algos`` to contrast any other pair of algorithm sets.
@@ -224,8 +236,8 @@ def render_coverage_diff(
     ax.scatter(ix, iy, s=isize, c="#b25000", alpha=0.35, edgecolors="none")
     ax.set_xticks([])
     ax.set_yticks([])
-    left_name = "/".join(left_algos)
-    right_name = "/".join(right_algos)
+    left_name = "/".join(display_algo(a) for a in left_algos)
+    right_name = "/".join(display_algo(a) for a in right_algos)
     ax.set_title(
         f"Coverage difference: {env_name}  "
         f"({left_name} vs {right_name}, grid {n_bins}x{n_bins})"

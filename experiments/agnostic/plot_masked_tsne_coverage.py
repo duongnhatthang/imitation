@@ -1,4 +1,4 @@
-"""Per-seed t-SNE coverage of masked offline BC, BC-iid and FTL (original design).
+"""Per-seed t-SNE coverage of masked offline BC, BC-iid and Stagger (original design).
 
 A thin adapter: inputs are verified exactly as in ``analyze_masked_coverage.py``
 (its manifest, `Reader`, `_env_cells` and `mask_from_description`), and every
@@ -6,7 +6,7 @@ seed group is drawn with the original FTRL coverage code, unchanged:
 `coverage_features.extract_features`, `tsne_coverage.subsample` and
 `fit_shared_tsne` (default perplexity grid 15/30/50, t-SNE seed 0),
 `plot_tsne_coverage.render_coverage_figure` (arrival-round heatmap) and
-`plot_tsne_coverage.render_coverage_diff` (separate FTL vs BC-iid overlap map
+`plot_tsne_coverage.render_coverage_diff` (separate Stagger vs BC-iid overlap map
 on the same embedding). The analyzer's PCA and coordinate panels are not
 produced here. Postprocessing only: no environment, model, expert, training,
 network or remote machine is touched. Outputs go to a new directory only::
@@ -24,7 +24,7 @@ What is embedded. Each method's retained supervised training states for that
 seed, after the recorded learner mask is applied to the original states the
 expert labeled. Offline BC is one unchanged full fixed pool fit once; it has
 no online arrival, so it is drawn at time 0 and labeled a fixed reference.
-BC-iid (pinned stream row t) and FTL (scratch round-000 is 1) keep their
+BC-iid (pinned stream row t) and Stagger (scratch round-000 is 1) keep their
 one-based label arrival.
 
 Tasks and masks are those of the analyzer: an original task's ladder rung or a

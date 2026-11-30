@@ -7,7 +7,7 @@ Code delta: `74ef4e2` → `2e5bac4`, of which the load-bearing commit is
 ## Short answer
 
 The premise "we only changed the m>1 sampling, so nothing should move" is right
-about FTL/FTRL and wrong about the BC baseline. `bc_dagger` was not re-sampled —
+about Stagger/FTRL and wrong about the BC baseline. `bc_dagger` was not re-sampled,
 it was **deleted and replaced by a different algorithm**. The two learners draw
 their labels from a different number of expert episodes:
 
@@ -37,7 +37,7 @@ effective-sample-size effect, and it is already visible in the existing runs.
 Disagreement rate at n=1000 observations (IQM over 5 seeds, read off the learning
 curves), with the number of episodes the legacy pool could hold:
 
-| env | expert H (approx) | pool episodes | legacy BC-DAgger | fixed BC | new BC-iid | FTL |
+| env | expert H (approx) | pool episodes | legacy BC-DAgger | fixed BC | new BC-iid | Stagger |
 |---|---|---|---|---|---|---|
 | CartPole-v1 | 500 | 2 | 0.086 | 0.086 | 0.003 | 0.003 |
 | LunarLander-v2 | ~250 | ~4 | ~0.31 | 0.315 | ~0.025 | ~0.025 |
@@ -63,7 +63,7 @@ Two things to notice.
 
 ## The other things that changed with it (confounds to rule out)
 
-`bc_iid` routes through `_run_dagger_variant`, so it inherited FTL's whole training
+`bc_iid` routes through `_run_dagger_variant`, so it inherited Stagger's whole training
 stack. Relative to old `bc_dagger` it also gained:
 
 * **Warm start across rounds** (`warm_start=True`) vs a fresh policy every round.
@@ -108,8 +108,8 @@ column above with measured numbers.
 BC-iid spends **one full expert episode per label** (≈500k expert env steps for 1000
 CartPole labels); legacy BC-DAgger and fixed BC spend ≈1000 expert env steps total.
 On the "expert queries / retained observations" x-axis they are matched, but on
-expert *demonstration effort* BC-iid is ~H times more expensive. FTL is in the same
-position (one learner rollout per round), so FTL vs BC-iid is a fair pairing — but
+expert *demonstration effort* BC-iid is ~H times more expensive. Stagger is in the same
+position (one learner rollout per round), so Stagger vs BC-iid is a fair pairing, but
 BC-iid vs fixed BC is not, and the plot caption currently only says "collection and
 evaluation queries are additional".
 

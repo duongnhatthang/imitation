@@ -592,7 +592,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--eval-episodes",
         type=int,
         default=None,
-        help="deterministic episodes per evaluation (capacity and statewise: 10, legacy: 100)",
+        help="deterministic episodes per evaluation (default: 50)",
     )
     run.add_argument(
         "--final-eval-episodes",

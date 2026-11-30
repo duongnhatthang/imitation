@@ -52,7 +52,7 @@ Newer: the CartPole pilot status is in
 >   The scientific campaign ran separately on private remote compute, not
 >   described here. No unrestricted-learner curve exists or is shown.
 
-What remains valid: the FTL-DAgger versus BC-iid comparison, its uncertainty,
+What remains valid: the Stagger versus BC-iid comparison, its uncertainty,
 the cost accounting, the recorded failures, and the reproduction evidence.
 The original pre-execution design is in
 [`../AGNOSTIC_EXPERIMENT_PLAN.md`](../AGNOSTIC_EXPERIMENT_PLAN.md), and public
@@ -77,7 +77,7 @@ commands are in [`README.md`](README.md).
   earlier classical figure that shows its markers,
   [`results/classical_return_vs_retained_labels.png`](results/classical_return_vs_retained_labels.png),
   is preserved unchanged but no longer displayed.
-- **Not affected.** FTL-DAgger and BC-iid were collected and evaluated
+- **Not affected.** Stagger and BC-iid were collected and evaluated
   independently of the alias, so their comparison stands.
 
 ## Main hypothesis
@@ -101,7 +101,7 @@ expert prefix (fixed BC) and independent one-state-per-episode samples
 > one teaching diagram.
 >
 > The approved pilot: CartPole-v1, one excluded seed (300), methods
-> FTL-DAgger, fixed BC, and BC-iid, each under full observation and under a
+> Stagger, fixed BC, and BC-iid, each under full observation and under a
 > learner-only mask that replaces cart position `x` with 0 while `x_dot`,
 > `theta`, and `theta_dot` stay continuous and unchanged. That is six runs,
 > with the settings fixed in section 7 of the proposal. This mask is not the
@@ -114,7 +114,7 @@ expert prefix (fixed BC) and independent one-state-per-episode samples
 - **Only change.** A fixed learner-only observation restriction applied
   before the frozen features. The expert always acts on, and labels from,
   the full observation.
-- **Methods.** FTL-DAgger, fixed BC, BC-iid. Optional FTL mixture evaluation
+- **Methods.** Stagger, fixed BC, BC-iid. Optional Stagger mixture evaluation
   off by default; BC pool and prefix variants off.
 - **Charts.** Restricted and unrestricted in the same graph, same color per
   method, solid restricted, dashed unrestricted.
@@ -122,8 +122,8 @@ expert prefix (fixed BC) and independent one-state-per-episode samples
   feasibility per environment is unknown until checked. The approved pilot
   covers CartPole-v1 only.
 - **Hypothesis.** Labels on learner-visited states can close a recovery gap
-  under restriction. Assess FTL minus fixed BC and FTL minus BC-iid, with and
-  without restriction. The design neither requires nor assumes that FTL
+  under restriction. Assess Stagger minus fixed BC and Stagger minus BC-iid, with and
+  without restriction. The design neither requires nor assumes that Stagger
   wins.
 - **Hiding a feature does not by itself guarantee agnosticity.** For a
   continuous mask such as `x := 0`, the planned check is a conflict
@@ -142,7 +142,7 @@ expert prefix (fixed BC) and independent one-state-per-episode samples
 flowchart LR
   subgraph PROPOSED["Design shared by the approved CartPole pilot (not run) and the unapproved wider plan"]
     S["Environment state"] --> E["Qualified expert, full observation"]
-    E -->|"action labels"| D["Method data: FTL-DAgger, fixed BC, BC-iid"]
+    E -->|"action labels"| D["Method data: Stagger, fixed BC, BC-iid"]
     S --> U["Unrestricted: full observation"]
     S --> M["Restricted: same observation after fixed mask"]
     U --> P["Same learner pipeline: frozen expert features + new head"]
@@ -167,7 +167,7 @@ set, and the evaluation, compared with the earlier learned-policy pipeline
 | Data schedule | 1000 rounds, 1 sample per round | up to B = 4096 retained labels, 16 episodes per round, one label per episode |
 | Learner | trained policy, learning rate 1e-3, up to 20 BC epochs per round, inner NLL early stopping on, outer early stopping off, no warm start, beta 0 | coarse-observation table learner: one action per bin, chosen by majority vote of the collected expert labels (fewest label disagreements, not best return); no learning rate, no gradient steps |
 | Evaluation | every 10 rounds, 100 deterministic episodes, on states visited by the current policy | checkpoints B = 128, 256, ..., 4096, 100 episodes each |
-| Metrics | normalized return, rollout cross-entropy, expert cross-entropy, disagreement | raw native return, reference disagreement, plus an FTL episode-level mixture |
+| Metrics | normalized return, rollout cross-entropy, expert cross-entropy, disagreement | raw native return, reference disagreement, plus a Stagger episode-level mixture |
 
 **Environment selection.** The rule took the first two candidates, in the
 predeclared order CartPole-v1, Acrobot-v1, MountainCar-v0, that passed expert
@@ -300,21 +300,21 @@ and reproduced all 8192 audit labels and all four bound values.
 **Scope.** The bound applies only to this reference distribution (half
 expert-driven and half random episodes, one uniformly chosen state each). It
 is not a bound on the states any learner visits, it is not a bound on
-return, and it does not guarantee that FTL-DAgger does better than BC-iid.
+return, and it does not guarantee that Stagger does better than BC-iid.
 
-## Classical results: FTL-DAgger versus BC-iid
+## Classical results: Stagger versus BC-iid
 
-Methods: **FTL-DAgger** (the learner drives, the expert labels one selected
+Methods: **Stagger** (the learner drives, the expert labels one selected
 state per episode) and the baseline **BC-iid** (the expert drives, one
 uniformly selected state per independent episode is kept). B counts retained
 labels, not expert calls: at equal B, BC-iid spends about 500 (CartPole) or
-85 (Acrobot) expert action entries per retained label, FTL-DAgger one. Equal
+85 (Acrobot) expert action entries per retained label, Stagger one. Equal
 B is not an equal oracle budget.
 
 Mean return at B = 4096 over 20 seeds, native units, higher is better, with
 pointwise 95% seed-bootstrap intervals (10,000 resamples of whole seeds):
 
-| Env | Rep | FTL final | BC-iid final |
+| Env | Rep | Stagger final | BC-iid final |
 | --- | --- | --- | --- |
 | CartPole-v1 | mild | 100.65 [80.15, 120.71] | 105.11 [102.16, 108.10] |
 | CartPole-v1 | severe | 31.82 [31.33, 32.32] | 14.83 [11.54, 18.40] |
@@ -323,27 +323,27 @@ pointwise 95% seed-bootstrap intervals (10,000 resamples of whole seeds):
 
 Qualified expert references: CartPole-v1 500.0, Acrobot-v1 -88.57.
 
-**Primary paired estimate**, FTL final minus BC-iid, paired by seed. Four
+**Primary paired estimate**, Stagger final minus BC-iid, paired by seed. Four
 tests, Bonferroni level 98.75% (approximately 95% familywise):
 
 | Env | Rep | Estimate | Pointwise 95% | Family 98.75% | Seed SD | Reading |
 | --- | --- | --- | --- | --- | --- | --- |
 | CartPole-v1 | mild | -4.46 | [-25.64, 16.29] | [-31.99, 21.76] | 49.53 | uncertain |
-| CartPole-v1 | severe | +17.00 | [13.47, 20.16] | [12.48, 20.91] | 7.84 | FTL higher; both far below expert |
+| CartPole-v1 | severe | +17.00 | [13.47, 20.16] | [12.48, 20.91] | 7.84 | Stagger higher; both far below expert |
 | Acrobot-v1 | mild | +0.01 | [-2.12, 2.06] | [-2.79, 2.59] | 4.90 | no clear difference; not equivalence |
 | Acrobot-v1 | severe | 0 | [0, 0] | [0, 0] | 0 | floor failure (degenerate) |
 
-![FTL-DAgger final versus BC-iid with expert reference](results/classical_valid_methods_return.png)
+![Stagger final versus BC-iid with expert reference](results/classical_valid_methods_return.png)
 
-*Presentation-only figure: FTL-DAgger final policy and BC-iid with the
+*Presentation-only figure: Stagger final policy and BC-iid with the
 qualified expert reference, uncertainty shown in the image. It uses only the
 existing results and contains no fixed-BC or alias values.*
 
-- **CartPole severe.** FTL higher in 19 of 20 seeds, and the family interval
-  is above zero. FTL is roughly flat near 32 at every checkpoint, BC-iid near
+- **CartPole severe.** Stagger higher in 19 of 20 seeds, and the family interval
+  is above zero. Stagger is roughly flat near 32 at every checkpoint, BC-iid near
   14 to 16. Both are far below 500: an advantage between two poor policies.
 - **CartPole mild.** Per-seed differences split into two clusters, about +20
-  to +52 (12 seeds) and about -40 to -74 (8 seeds). FTL's final-policy return
+  to +52 (12 seeds) and about -40 to -74 (8 seeds). Stagger's final-policy return
   also varies strongly across checkpoints.
 - **Acrobot mild.** Both near -86, narrow interval including zero. No
   equivalence margin was prespecified. Closeness to the expert's -88.57
@@ -360,16 +360,16 @@ severe 0.31, Acrobot mild 0.95, severe 0). Expert retraining variation is not
 included. Coverage is approximate.
 
 <details>
-<summary>Secondary classical outputs (unadjusted, descriptive), including the FTL mixture</summary>
+<summary>Secondary classical outputs (unadjusted, descriptive), including the Stagger mixture</summary>
 
-The FTL episode-level mixture samples one past behavior policy uniformly at
+The Stagger episode-level mixture samples one past behavior policy uniformly at
 the start of each whole episode and follows it for the episode. It was
 computed by the existing producers and is secondary. The user has asked that
 mixture evaluation be **off by default** in future work; that is an intended
 future default only. It is not implemented in the immutable producers, and no
 new scientific code has run.
 
-| Env | Rep | FTL mixture at B = 4096 |
+| Env | Rep | Stagger mixture at B = 4096 |
 | --- | --- | --- |
 | CartPole-v1 | mild | 99.52 [95.53, 103.91] |
 | CartPole-v1 | severe | 32.27 [31.64, 32.91] |
@@ -377,13 +377,13 @@ new scientific code has run.
 | Acrobot-v1 | severe | -500.00 (all seeds) |
 
 - *Learning-curve area* (return x log2 B over 128..4096; divide by 5 for mean
-  return), FTL minus BC-iid: CartPole mild -20.8 [-74.71, 32.51]; CartPole
+  return), Stagger minus BC-iid: CartPole mild -20.8 [-74.71, 32.51]; CartPole
   severe 84.73 [73.01, 96.27]; Acrobot mild -8.21 [-13.49, -2.67]; Acrobot
   severe 0.
-- *Mixture minus FTL final at B = 4096*: CartPole mild -1.13 [-22.34, 20.52];
+- *Mixture minus Stagger final at B = 4096*: CartPole mild -1.13 [-22.34, 20.52];
   CartPole severe 0.45 [-0.06, 0.92]; Acrobot mild -1.92 [-3.47, -0.31];
   Acrobot severe 0.
-- *Reference disagreement* at B = 4096 (FTL final vs BC-iid): CartPole mild
+- *Reference disagreement* at B = 4096 (Stagger final vs BC-iid): CartPole mild
   0.227 vs 0.270; CartPole severe 0.368 vs 0.488; Acrobot mild 0.115 vs 0.118;
   Acrobot severe 0.492 vs 0.444. Lower disagreement does not imply higher
   return.
@@ -436,7 +436,7 @@ at R.
 same action, so it errs at one of them (normally N1). The expert never errs,
 so **expert-driven data never contain R**. BC-iid's action at R therefore
 comes from the data-free default (the lowest action id, canonical action 0):
-right when q = 0, wrong when q = 1. FTL-DAgger lets the learner act, makes
+right when q = 0, wrong when q = 1. Stagger lets the learner act, makes
 the unavoidable normal mistake, can reach R when kappa > 0, and receives the
 expert's label q there whenever a retained label falls at R. This is an
 opportunity, not a guarantee for every finite run.
@@ -449,10 +449,10 @@ there: cost 4. A rule that takes action 1 at R makes the same step-3 mistake,
 escapes at step 4, and (if steps 5 and 6 are N0) costs 1.
 
 **Primary family** (kappa = 1, alpha > 0, balanced q, B = 4096, 100 seeds
-1000..1099, 6400 cells): BC-iid cost minus FTL final cost, positive favors
-FTL. Six tests, Bonferroni 99.17%.
+1000..1099, 6400 cells): BC-iid cost minus Stagger final cost, positive favors
+Stagger. Six tests, Bonferroni 99.17%.
 
-| H | alpha | J_B* | FTL excess | BC-iid excess | Estimate | 95% and 99.17% |
+| H | alpha | J_B* | Stagger excess | BC-iid excess | Estimate | 95% and 99.17% |
 | --- | --- | --- | --- | --- | --- | --- |
 | 16 | 0.02 | 0.3141 | 0 | 1.0760 | 1.0760 | degenerate at estimate |
 | 16 | 0.1 | 1.4628 | 0 | 3.6025 | 3.6025 | degenerate at estimate |
@@ -468,11 +468,11 @@ data-free guess at R is wrong.
 
 ![Toy paired difference by q](results/toy_q_mechanism_paired_difference.png)
 
-*Paired BC-iid minus FTL-DAgger final cost by q across retained labels.
+*Paired BC-iid minus Stagger final cost by q across retained labels.
 Copied unchanged from the final toy analysis (sha256
 `f456f27472af2ef09210984452eb0005b423046e726ffb10d607771d0e886422`).*
 
-**Controls** (0 failures): kappa = 0 pathwise equality of the final FTL and
+**Controls** (0 failures): kappa = 0 pathwise equality of the final Stagger and
 BC-iid policies; alpha = 0 realizable certificate; exact closed form and DP;
 ERM refit; orientation invariance; ledger; mixture identity; structure. The
 analyzer check labelled "fixed BC equals BC-iid" only confirmed the alias and
@@ -482,9 +482,9 @@ is not a control. In plain terms:
   is already correct and with q = 1 it is wrong. Both are included and
   averaged in the primary estimate, so the design is not restricted to the
   case where interaction helps. Observed at the reported budget: with q = 0
-  the two methods tied exactly, and with q = 1 FTL-DAgger ended with the
+  the two methods tied exactly, and with q = 1 Stagger ended with the
   correct action at R. These are recorded finite-run results, not
-  guarantees; FTL-DAgger learns q only if its retained samples include R
+  guarantees; Stagger learns q only if its retained samples include R
   states, and its normal action depends on the retained normal majority.
 - **Both action orientations.** Orientation 1 swaps the names of actions 0
   and 1 everywhere, so the result does not depend on which physical action
@@ -515,7 +515,7 @@ F_n(p), Reg_R = sum_n F_n(pi_n) - min_p sum_n F_n(p), and J(mixture) = H (A_R
 + Reg_R / R). Example: H = 64, alpha = 0.1, kappa = 1, B = 4096, R = 256,
 means over 100 seeds:
 
-| q | mean Reg_R | Reg_R / R | A_R | H (A_R + Reg_R / R) | mixture cost | FTL final cost (= J_B*) |
+| q | mean Reg_R | Reg_R / R | A_R | H (A_R + Reg_R / R) | mixture cost | Stagger final cost (= J_B*) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | 0 | 0 | 0.091038 | 5.8264 | 5.8264 | 5.8264 |
 | 1 | 0.852418 | 0.003330 | 0.090741 | 6.0205 | 6.0205 | 5.8264 |
@@ -534,7 +534,7 @@ with batch 1.
 ## What this study does not show
 
 - No fixed-BC result of any kind: the intended method was never run.
-- No FTL guarantee. The Li and Zhang (2024) regret theorem concerns MFTPL-P.
+- No Stagger guarantee. The Li and Zhang (2024) regret theorem concerns MFTPL-P.
 - No causal link between the classical results and the toy mechanism.
 - No return bound from the audit, and no class-optimal classical return.
 - No matched oracle cost comparison, and no interpolation between budgets.
@@ -583,11 +583,11 @@ shared BC-iid acquisition counted once):
 | Acrobot-v1 | severe | 7,067,518 | 47,945,598 | 10,360 | 18,000,000 |
 | **Total** | | **96,218,876** | **154,936,695** | **41,440** | **25,802,764** |
 
-- FTL-DAgger used 81,920 training entries per condition; BC-iid used the rest
+- Stagger used 81,920 training entries per condition; BC-iid used the rest
   (40,960,000 CartPole, 6,985,598 Acrobot).
 - The fit counts include the wasted alias refits. The earlier "logical
   standalone fixed BC" column described the alias and is withdrawn.
-- BC-iid training took 31,903 s of summed in-job elapsed time, FTL-DAgger
+- BC-iid training took 31,903 s of summed in-job elapsed time, Stagger
   4,938 s.
 
 | Component | Expert action entries | Env steps | Retained labels | Fits |
@@ -625,7 +625,7 @@ cap).
 The toy oracle is a table lookup, not comparable in compute to PPO inference.
 Evaluation is exact DP.
 
-| Stage | Cells | Expert action entries | of which FTL-DAgger | of which shared BC-iid acquisition | Env steps | Fits |
+| Stage | Cells | Expert action entries | of which Stagger | of which shared BC-iid acquisition | Env steps | Fits |
 | --- | --- | --- | --- | --- | --- | --- |
 | Excluded pilot (seeds 0..2) | 96 | 2,015,232 | 49,152 | 1,966,080 | 3,932,160 | 6,432 |
 | Excluded throughput (seed 3) | 64 | 10,747,904 | 262,144 | 10,485,760 | 20,971,520 | 33,152 |
