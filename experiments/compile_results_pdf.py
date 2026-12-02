@@ -15,13 +15,26 @@ from pathlib import Path
 OUTPUT_NAME = "imitation_learning_experiment_results.pdf"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 SEED_PATTERN = re.compile(r"_seed(\d+)")
+DOCUMENT_PAGES = {
+    "01-methodology": "Study methodology",
+    "02-configuration-inventory": "Configuration inventory",
+}
 
 
 def figure_pages(root):
     """Select current figures, grouping tasks and keeping coverage legible."""
     pages = []
+    final_report = any(
+        (root / family / "report" / (stem + ".png")).is_file()
+        for family in ("classical", "atari")
+        for stem in DOCUMENT_PAGES
+    )
     for family in ("classical", "atari"):
         base = root / family
+        for stem, section in DOCUMENT_PAGES.items():
+            path = base / "report" / (stem + ".png")
+            if path.is_file():
+                pages.append((section, family, [path]))
         learning = sorted((base / "learning_curves").rglob("*"))
         images = [p for p in learning if p.suffix.lower() in IMAGE_SUFFIXES]
         comparisons = [p for p in images if p.stem.startswith("annotation-cost-")]
@@ -56,6 +69,11 @@ def figure_pages(root):
                         if "aggregate" in parent.parts
                         else "Learning curves"
                     )
+                    if final_report and section == "Aggregate performance":
+                        if path.stem == "01-overlaid-method-surfaces":
+                            section = "Method comparison"
+                        elif re.match(r"1[0-3]-reference-", path.stem):
+                            section = "Reference profiles"
                     pages.append((section, family, [path]))
 
         runtime = sorted(
@@ -100,8 +118,25 @@ def figure_pages(root):
     return pages
 
 
-def caption(section):
+def caption(section, final_report=False):
     """Explain the review selection without inferring numerical findings."""
+    if final_report and section == "Aggregate performance":
+        return (
+            "Saved normalized episode returns for Stagger and BC-prefix. "
+            "The axes identify the training-example count and minimum return. "
+            "Read the study methodology and configuration inventory for the "
+            "measurement definitions and source budgets."
+        )
+    if section == "Method comparison":
+        return (
+            "Overlaid Stagger and BC-prefix surfaces. Height counts configurations "
+            "at or above the indicated minimum normalized return."
+        )
+    if section == "Reference profiles":
+        return (
+            "Configurations at or above each minimum normalized return, shown at "
+            "100 and 200 training examples and each configuration's final recorded budget."
+        )
     return {
         "Annotation efficiency": (
             "BC-prefix and interactive learning at matched training annotation budgets. "
@@ -163,8 +198,17 @@ def build_report(plots_dir, run_id):
         textColor=HexColor("#334155"),
     )
     sections = []
+    final_report = any(section in DOCUMENT_PAGES.values() for section, _, _ in pages)
+
+    def section_label(section, family):
+        return (
+            section
+            if section in DOCUMENT_PAGES.values()
+            else family.capitalize() + " / " + section
+        )
+
     for section, family, _ in pages:
-        label = family.capitalize() + " / " + section
+        label = section_label(section, family)
         if label not in sections:
             sections.append(label)
     try:
@@ -173,7 +217,11 @@ def build_report(plots_dir, run_id):
         )
         pdf.setTitle("Imitation learning experiment results | " + run_id)
         pdf.setAuthor("Imitation learning experiments")
-        pdf.setSubject("Learning curves, runtime, and representative coverage")
+        pdf.setSubject(
+            "Study methodology, configuration inventory, and saved return comparisons"
+            if final_report
+            else "Learning curves, runtime, and representative coverage"
+        )
         width, height = landscape(letter)
         margin = 28
 
@@ -204,13 +252,19 @@ def build_report(plots_dir, run_id):
             section == "Aggregate performance" for section, _, _ in pages
         )
         overview = (
-            "Aggregate performance profiles computed from saved source studies. "
-            "The figures state their normalization, label budget and configuration counts. "
-            "Correlated configurations are descriptive comparison units."
-            if aggregate_only
-            else "A review of the current published plots. Learning curves and annotation comparisons "
-            "appear first, followed by runtime, representative coverage, and diagnostics. "
-            "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
+            "Saved-result comparisons of Stagger and BC-prefix. Start with the study "
+            "methodology and configuration inventory, then read the main comparison "
+            "and reference curves in the order listed below."
+            if final_report
+            else (
+                "Aggregate performance profiles computed from saved source studies. "
+                "The figures state their normalization, label budget and configuration counts. "
+                "Correlated configurations are descriptive comparison units."
+                if aggregate_only
+                else "A review of the current published plots. Learning curves and annotation comparisons "
+                "appear first, followed by runtime, representative coverage, and diagnostics. "
+                "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
+            )
         )
         paragraph(
             overview,
@@ -218,21 +272,24 @@ def build_report(plots_dir, run_id):
             height - 90,
             width - 2 * margin,
         )
-        paragraph(
-            "Original learning curves, runtime and per-seed coverage remain in the source-study reports. "
-            "This aggregate analysis introduces no new training or evaluation runs."
-            if aggregate_only
-            else "Coverage includes the lowest available seed per task and arm. Open the adjacent "
-            "coverage directory for every seed. Archives and superseded plots are excluded.",
-            margin,
-            height - 145,
-            width - 2 * margin,
-        )
+        if not final_report:
+            paragraph(
+                (
+                    "Original learning curves, runtime and per-seed coverage remain in the source-study reports. "
+                    "This aggregate analysis introduces no new training or evaluation runs."
+                    if aggregate_only
+                    else "Coverage includes the lowest available seed per task and arm. Open the adjacent "
+                    "coverage directory for every seed. Archives and superseded plots are excluded."
+                ),
+                margin,
+                height - 145,
+                width - 2 * margin,
+            )
         pdf.setFont("Helvetica-Bold", 11)
         pdf.drawString(margin, height - 200, "Contents")
         first_pages = {}
         for number, (section, family, _) in enumerate(pages, start=2):
-            first_pages.setdefault(family.capitalize() + " / " + section, number)
+            first_pages.setdefault(section_label(section, family), number)
         for index, (label, number) in enumerate(first_pages.items()):
             y = height - 225 - 22 * index
             pdf.setFont("Helvetica", 10)
@@ -248,23 +305,50 @@ def build_report(plots_dir, run_id):
         pdf.showPage()
 
         seen = set()
+        figure_number = 0
         for number, (section, family, paths) in enumerate(pages, start=2):
-            width, height = landscape(A3 if section == "Coverage" else letter)
+            is_document = section in DOCUMENT_PAGES.values()
+            wide_figure = section in {
+                "Coverage",
+                "Method comparison",
+                "Reference profiles",
+            }
+            width, height = landscape(A3 if wide_figure else letter)
+            if is_document:
+                width, height = letter
             pdf.setPageSize((width, height))
-            label = family.capitalize() + " / " + section
+            label = section_label(section, family)
             title = section
             if len(paths) == 1:
                 title += " / " + paths[0].stem.replace("__", " / ").replace("_", " ")
-            frame(title, number, total)
+            if not is_document:
+                frame(title, number, total)
             if label not in seen:
                 key = f"section-{sections.index(label)}"
                 pdf.bookmarkPage(key)
                 pdf.addOutlineEntry(label, key, level=0)
                 seen.add(label)
-            figure_key = f"figure-{number - 1}"
+            if is_document:
+                # Rendered document pages already contain their typography and margins.
+                # Preserve the entire page, without figure numbers or captions.
+                with Image.open(paths[0]) as source:
+                    ratio = min(width / source.width, height / source.height)
+                    draw_width = source.width * ratio
+                    draw_height = source.height * ratio
+                    pdf.drawImage(
+                        ImageReader(source.convert("RGB")),
+                        (width - draw_width) / 2,
+                        (height - draw_height) / 2,
+                        draw_width,
+                        draw_height,
+                    )
+                pdf.showPage()
+                continue
+            figure_number += 1
+            figure_key = f"figure-{figure_number}"
             pdf.bookmarkPage(figure_key)
             pdf.addOutlineEntry(
-                f"Figure {number - 1}: " + paths[0].stem, figure_key, level=1
+                f"Figure {figure_number}: " + paths[0].stem, figure_key, level=1
             )
             # Each source is preserved as one image, with whitespace trimmed.
             image_top, image_bottom = height - 80, 116
@@ -301,7 +385,8 @@ def build_report(plots_dir, run_id):
                     y = (slot_bottom + slot_top - draw_height) / 2
                     pdf.drawImage(ImageReader(img), x, y, draw_width, draw_height)
             paragraph(
-                f"Figure {number - 1}. " + caption(section),
+                f"Figure {figure_number}. "
+                + caption(section, final_report=final_report),
                 margin,
                 100,
                 width - 2 * margin,
