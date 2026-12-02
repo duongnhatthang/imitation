@@ -92,3 +92,29 @@ def test_pdf_is_repeatable_and_preserves_previous_bytes(tmp_path):
     )
     assert archive.read_bytes() == before
     assert output.read_bytes() != before
+
+
+def test_aggregate_profiles_have_their_own_section_and_caption(tmp_path):
+    image = tmp_path / "classical/learning_curves/aggregate/figure2-relative-loss.png"
+    image.parent.mkdir(parents=True)
+    image.touch()
+    assert compiler.figure_pages(tmp_path) == [
+        ("Aggregate performance", "classical", [image]),
+    ]
+    text = compiler.caption("Aggregate performance")
+    assert "correlated" in text
+    assert "different statistics" in text
+    assert "Fixed BC" not in text
+
+
+def test_aggregate_overviews_precede_stratified_details(tmp_path):
+    base = tmp_path / "classical/learning_curves/aggregate"
+    base.mkdir(parents=True)
+    for name in ("figure2-a-strata.png", "figure2-a.png", "figure2-b.png"):
+        (base / name).touch()
+    pages = compiler.figure_pages(tmp_path)
+    assert [images[0].name for _, _, images in pages] == [
+        "figure2-a.png",
+        "figure2-b.png",
+        "figure2-a-strata.png",
+    ]

@@ -44,12 +44,19 @@ def figure_pages(root):
         ]
         for parent, group in itertools.groupby(remaining, key=lambda p: p.parent):
             group = list(group)
+            if "aggregate" in parent.parts:
+                group.sort(key=lambda p: (p.stem.endswith("-strata"), p.name))
             # Full and masked three-metric figures stay together.
             if "state-binning" in parent.parts:
                 pages.append(("State binning", family, group))
             else:
                 for path in group:
-                    pages.append(("Learning curves", family, [path]))
+                    section = (
+                        "Aggregate performance"
+                        if "aggregate" in parent.parts
+                        else "Learning curves"
+                    )
+                    pages.append((section, family, [path]))
 
         runtime = sorted(
             p
@@ -107,6 +114,12 @@ def caption(section):
         "Learning curves": (
             "Student capacity or environment learning curves. Fixed BC is a terminal-budget "
             "reference. The figure records the methods, observations, budgets, and seed aggregation."
+        ),
+        "Aggregate performance": (
+            "Empirical cumulative performance profiles. Each configuration is counted after "
+            "averaging its training seeds; configurations sharing an environment are correlated. "
+            "Read the printed normalization and cutoff: within-configuration relative loss "
+            "and expert/random-normalized return shortfall are different statistics."
         ),
         "Runtime": (
             "Observed runtime from the execution machine. Read each figure's units, "
@@ -187,16 +200,29 @@ def build_report(plots_dir, run_id):
 
         total = len(pages) + 1
         frame("Experiment results", 1, total)
-        paragraph(
-            "A review of the current published plots. Learning curves and annotation comparisons "
+        aggregate_only = all(
+            section == "Aggregate performance" for section, _, _ in pages
+        )
+        overview = (
+            "Aggregate performance profiles computed from saved source studies. "
+            "The figures state their normalization, label budget and configuration counts. "
+            "Correlated configurations are descriptive comparison units."
+            if aggregate_only
+            else "A review of the current published plots. Learning curves and annotation comparisons "
             "appear first, followed by runtime, representative coverage, and diagnostics. "
-            "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes.",
+            "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
+        )
+        paragraph(
+            overview,
             margin,
             height - 90,
             width - 2 * margin,
         )
         paragraph(
-            "Coverage includes the lowest available seed per task and arm. Open the adjacent "
+            "Original learning curves, runtime and per-seed coverage remain in the source-study reports. "
+            "This aggregate analysis introduces no new training or evaluation runs."
+            if aggregate_only
+            else "Coverage includes the lowest available seed per task and arm. Open the adjacent "
             "coverage directory for every seed. Archives and superseded plots are excluded.",
             margin,
             height - 145,
