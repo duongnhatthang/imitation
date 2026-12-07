@@ -203,6 +203,7 @@ setup(
         "tqdm",
         "rich",
         "scikit-learn>=0.21.2",
+        "rliable>=1.0.8",
         "seals~=0.2.1",
         "stable-baselines3~=2.2.1",
         "sacred>=0.8.4",

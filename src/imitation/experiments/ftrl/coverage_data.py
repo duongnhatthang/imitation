@@ -40,17 +40,28 @@ class PooledStates:
     rounds: np.ndarray  # [Ntot] int
 
 
-def scratch_demo_root(results_dir, algo: str, env_name: str, seed: int) -> pathlib.Path:
+def scratch_demo_root(
+    results_dir,
+    algo: str,
+    env_name: str,
+    seed: int,
+    student_width: Optional[int] = None,
+) -> pathlib.Path:
     """Return the demos root for one run cell."""
-    cell = f"{algo}_{env_name}_seed{seed}"
+    name = algo if student_width is None else f"{algo}_w{student_width}"
+    cell = f"{name}_{env_name}_seed{seed}"
     return pathlib.Path(results_dir) / "scratch" / cell / "demos"
 
 
 def load_algo_states(
-    results_dir, env_name: str, algo: str, seed: int
+    results_dir,
+    env_name: str,
+    algo: str,
+    seed: int,
+    student_width: Optional[int] = None,
 ) -> Optional[CoverageStates]:
     """Load pooled states + arrival rounds for one algorithm, or None if absent."""
-    root = scratch_demo_root(results_dir, algo, env_name, seed)
+    root = scratch_demo_root(results_dir, algo, env_name, seed, student_width)
     if not root.is_dir():
         return None
     obs_chunks: List[np.ndarray] = []
@@ -77,12 +88,16 @@ def load_algo_states(
 
 
 def load_env_states(
-    results_dir, env_name: str, seed: int, algos: Sequence[str] = tuple(ALL_ALGOS)
+    results_dir,
+    env_name: str,
+    seed: int,
+    algos: Sequence[str] = tuple(ALL_ALGOS),
+    student_width: Optional[int] = None,
 ) -> List[CoverageStates]:
     """Load states for every available algorithm in one environment."""
     out = []
     for algo in algos:
-        cs = load_algo_states(results_dir, env_name, algo, seed)
+        cs = load_algo_states(results_dir, env_name, algo, seed, student_width)
         if cs is not None:
             out.append(cs)
     return out

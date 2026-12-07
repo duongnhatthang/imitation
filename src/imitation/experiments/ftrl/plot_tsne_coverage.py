@@ -270,6 +270,7 @@ def build_and_plot(
     point_size=None,
     expert_cache="experiments/expert_cache",
     algos: Sequence[str] = tuple(coverage_data.ALL_ALGOS),
+    student_width: Optional[int] = None,
 ) -> dict:
     """Load states, fit the shared t-SNE, render, and cache the embedding.
 
@@ -294,7 +295,9 @@ def build_and_plot(
     """
     from imitation.experiments.ftrl import coverage_features
 
-    states = coverage_data.load_env_states(results_dir, env_name, seed, algos)
+    states = coverage_data.load_env_states(
+        results_dir, env_name, seed, algos, student_width
+    )
     if not states:
         raise FileNotFoundError(
             f"No scratch demos for {env_name} seed {seed} under {results_dir}"
@@ -327,7 +330,11 @@ def build_and_plot(
         sub,
         result,
         out_path,
-        env_name,
+        (
+            f"{env_name} | direct-head control | full frozen CNN | training seed {seed}"
+            if student_width is None
+            else f"{env_name} | student {student_width}, teacher 64 | full frozen CNN | training seed {seed}"
+        ),
         n_rounds,
         metrics_2d,
         metrics_hd,
@@ -353,7 +360,15 @@ def build_and_plot(
     diff_path = out_path.parent / f"{out_path.stem}_coverage_diff.png"
     offline_method = "bc_prefix" if "bc_prefix" in found else "bc_iid"
     render_coverage_diff(
-        result.embedding, algo, diff_path, env_name, right_algos=(offline_method,),
+        result.embedding,
+        algo,
+        diff_path,
+        (
+            f"{env_name} | direct-head control | full frozen CNN | training seed {seed}"
+            if student_width is None
+            else f"{env_name} | student {student_width}, teacher 64 | full frozen CNN | training seed {seed}"
+        ),
+        right_algos=(offline_method,),
     )
     return {
         "dataset_seed": seed,
@@ -380,6 +395,9 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     parser.add_argument("--results-dir", required=True)
     parser.add_argument("--env", required=True)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--student-width", type=int, choices=(32, 16, 8, 4), default=None
+    )
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--perplexity", type=float, nargs="+", default=[15, 30, 50])
     parser.add_argument("--tsne-seed", type=int, nargs="+", default=[0])
@@ -403,9 +421,10 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         help="Only load demos for these methods",
     )
     args = parser.parse_args(argv)
-    out = (
-        pathlib.Path(args.output_dir)
-        / f"{args.env.replace('/', '_')}_seed{args.seed}.png"
+    out = pathlib.Path(args.output_dir) / (
+        f"{args.env.replace('/', '_')}_seed{args.seed}.png"
+        if args.student_width is None
+        else f"{args.env.replace('/', '_')}__student-width-{args.student_width}_seed{args.seed}.png"
     )
     metrics = build_and_plot(
         args.results_dir,
@@ -418,6 +437,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         point_size=args.point_size,
         expert_cache=args.expert_cache,
         algos=args.algos,
+        student_width=args.student_width,
     )
     print(f"Wrote {out}; trustworthiness={metrics['trustworthiness']:.3f}")
     out.with_suffix(".json").write_text(json.dumps(metrics, indent=2))

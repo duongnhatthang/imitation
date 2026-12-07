@@ -110,6 +110,69 @@ for _env_id in ATARI_CONFIGS:
     _SHORT_NAMES[_short] = _env_id
 
 
+def make_width_teacher(expert_policy):
+    """Insert an equivalent width-64 ReLU actor over the entire frozen CNN.
+
+    For original logits ``z``, the new actor computes ``ReLU(z)-ReLU(-z)``.
+    Two hidden units per action suffice; remaining hidden units are zero.
+    No encoder, critic, source-policy tensor, or global RNG is modified.
+    Numerical/action parity must still be qualified on the execution device.
+
+    Args:
+        expert_policy: Pretrained SB3 CNN policy with a direct linear actor.
+
+    Returns:
+        Plain SB3 CNN teacher with one width-64 actor, frozen and in eval mode.
+
+    Raises:
+        ValueError: If the source architecture cannot use this construction.
+    """
+    import torch as th
+    from stable_baselines3.common.policies import ActorCriticCnnPolicy
+
+    if (
+        type(expert_policy) is not ActorCriticCnnPolicy
+        or list(expert_policy.mlp_extractor.policy_net)
+        or list(expert_policy.mlp_extractor.value_net)
+        or not isinstance(expert_policy.action_net, th.nn.Linear)
+        or expert_policy.use_sde
+    ):
+        raise ValueError("Width recovery requires a direct-logit Atari CNN policy")
+    actions = int(expert_policy.action_space.n)
+    if 2 * actions > 64:
+        raise ValueError("Width 64 cannot hold two ReLU units per action")
+    params = expert_policy._get_constructor_parameters()
+    params.update(net_arch=dict(pi=[64], vf=[]), activation_fn=th.nn.ReLU)
+    with th.random.fork_rng(devices=[]):
+        th.manual_seed(0)
+        teacher = ActorCriticCnnPolicy(**params)
+    source = expert_policy.state_dict()
+    state = teacher.state_dict()
+    for name in state:
+        if not name.startswith(("mlp_extractor.policy_net.", "action_net.")):
+            if name not in source or state[name].shape != source[name].shape:
+                raise ValueError(f"Source and recovered frozen state differ: {name}")
+            state[name] = source[name].detach().cpu().clone()
+    teacher.load_state_dict(state)
+    with th.no_grad():
+        hidden = teacher.mlp_extractor.policy_net[0]
+        hidden.weight.zero_()
+        hidden.bias.zero_()
+        weight = expert_policy.action_net.weight.detach().cpu()
+        bias = expert_policy.action_net.bias.detach().cpu()
+        hidden.weight[:actions].copy_(weight)
+        hidden.weight[actions : 2 * actions].copy_(-weight)
+        hidden.bias[:actions].copy_(bias)
+        hidden.bias[actions : 2 * actions].copy_(-bias)
+        teacher.action_net.weight.zero_()
+        teacher.action_net.bias.zero_()
+        teacher.action_net.weight[:, :actions].copy_(th.eye(actions))
+        teacher.action_net.weight[:, actions : 2 * actions].copy_(-th.eye(actions))
+    for parameter in teacher.parameters():
+        parameter.requires_grad = False
+    return teacher.to(expert_policy.device).eval()
+
+
 def get_atari_env_id(name: str) -> str:
     """Convert a short game name to a full Atari env ID.
 
@@ -138,9 +201,9 @@ def get_atari_env_id(name: str) -> str:
 # to survive on a long-episode game (Seaquest, MsPacman) produces a
 # never-terminating episode, and DAgger rollout collection — which waits for at
 # least one *complete* episode (min_episodes=1) and has no step cap of its own —
-# blocks the worker forever. 10000 base frames (~2500 agent steps) is well above a
-# normal single-life Atari episode but finite, so legitimate episodes terminate
-# naturally and only pathological survivors get truncated.
+# blocks the worker forever. The 10000-base-frame limit (~2500 agent steps)
+# applies to the whole game, including across life losses. Strong policies can
+# hit this finite-horizon cap; evaluation labels and truncation rates expose it.
 DEFAULT_ATARI_MAX_EPISODE_STEPS = 10000
 
 

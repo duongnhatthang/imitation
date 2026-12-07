@@ -75,6 +75,30 @@ RAW_TERMINATED_KEY = "raw_terminated"
 RAW_TRUNCATED_KEY = "raw_truncated"
 FLAGS_RAW = "raw_gym_flags"
 FLAGS_SB3_EXCLUSIVE = "sb3_time_limit_inferred_exclusive"
+ATARI_EPISODE_RULE = "monitor-game-or-10000-frame-limit-unclipped-return/1"
+
+
+def monitor_flags(venv):
+    """Identify episodic-life environments with full-game Monitor summaries."""
+    from stable_baselines3.common.atari_wrappers import EpisodicLifeEnv
+    from stable_baselines3.common.monitor import Monitor
+    from stable_baselines3.common.vec_env import VecMonitor, is_vecenv_wrapped
+
+    try:
+        lives = venv.env_is_wrapped(EpisodicLifeEnv)
+        monitored = (
+            [True] * venv.num_envs
+            if is_vecenv_wrapped(venv, VecMonitor)
+            else venv.env_is_wrapped(Monitor)
+        )
+        return [life and monitor for life, monitor in zip(lives, monitored)]
+    except (AttributeError, NotImplementedError):
+        return [False] * venv.num_envs
+
+
+def complete_episode(done, info, monitored):
+    """Ignore episodic-life done signals when a Monitor tracks complete games."""
+    return bool(done and (not monitored or "episode" in info))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -403,6 +427,7 @@ def eval_policy_rollout(
     current_length = 0
 
     obs = explicit_reset(0)
+    monitored = monitor_flags(venv)[0]
     initial_digests.append(observation_digest(obs[0]))
     while len(episode_returns) < n_episodes:
         if total_steps >= safety_step_cap:
@@ -425,6 +450,8 @@ def eval_policy_rollout(
         current_return += float(rewards[0])
 
         if dones[0]:
+            resets["auto_resets"] += 1
+        if complete_episode(dones[0], infos[0], monitored):
             info = infos[0]
             if "episode" in info and "r" in info["episode"]:
                 episode_return = float(info["episode"]["r"])
@@ -457,7 +484,6 @@ def eval_policy_rollout(
             current_length = 0
             # The VecEnv already auto-reset; keep that state only when it
             # starts the next unseeded episode.
-            resets["auto_resets"] += 1
             if len(episode_returns) == n_episodes:
                 resets["discarded_auto_resets"] += 1
             elif seeds is not None:

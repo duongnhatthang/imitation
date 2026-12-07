@@ -86,6 +86,6 @@ def test_shell_sweeps_use_resolved_evaluation_defaults(
     assert stop.value.code == 0
     assert resolved["eval_interval"] == (13 if custom else 20)
     assert resolved["eval_initial_rounds"] == (7 if custom else 60)
-    assert resolved["eval_episodes"] == (3 if custom else 10)
+    assert resolved["eval_episodes"] == (3 if custom else 50)
     assert resolved["save_every_round"] is (not custom)
     assert resolved["compact_checkpoints"] is (not custom)

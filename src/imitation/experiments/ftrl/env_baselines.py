@@ -313,7 +313,10 @@ def compute_random_return(venv: VecEnv, n_episodes: int = 100) -> float:
     Returns:
         Mean episodic return across ``n_episodes`` episodes.
     """
+    from imitation.experiments.ftrl import eval_utils
+
     obs = venv.reset()
+    monitored = eval_utils.monitor_flags(venv)
     episode_returns: list = []
     running_returns = np.zeros(venv.num_envs)
 
@@ -322,13 +325,61 @@ def compute_random_return(venv: VecEnv, n_episodes: int = 100) -> float:
         obs, rewards, dones, infos = venv.step(actions)
         running_returns += rewards
         for i, done in enumerate(dones):
-            if done:
-                episode_returns.append(running_returns[i])
+            if eval_utils.complete_episode(done, infos[i], monitored[i]):
+                episode_returns.append(
+                    float(infos[i].get("episode", {}).get("r", running_returns[i]))
+                )
                 running_returns[i] = 0.0
                 if len(episode_returns) >= n_episodes:
                     break
 
     return float(np.mean(episode_returns[:n_episodes]))
+
+
+def _stream_expert_baseline(expert_policy, venv, n_episodes, chunk=128):
+    """Compute the same expert return/self-CE without retaining all image frames."""
+    from imitation.experiments.ftrl import eval_utils
+
+    monitored = eval_utils.monitor_flags(venv)[0]
+    obs = venv.reset()
+    returns, frames, labels = [], [], []
+    truncated_episodes = 0
+    nll_sum, states, running_return, steps = 0.0, 0, 0.0, 0
+
+    def flush():
+        nonlocal nll_sum, states
+        if frames:
+            nll_sum += len(frames) * eval_utils.compute_sampled_action_ce(
+                expert_policy, np.stack(frames), np.asarray(labels), batch_size=chunk
+            )
+            states += len(frames)
+            frames.clear()
+            labels.clear()
+
+    while len(returns) < n_episodes:
+        if steps >= max(1_000_000, n_episodes * 10000):
+            raise RuntimeError("Expert baseline exceeded its finite episode step bound")
+        actions, _ = expert_policy.predict(obs, deterministic=True)
+        frames.append(np.asarray(obs[0]).copy())
+        labels.append(int(actions[0]))
+        if len(frames) == chunk:
+            flush()
+        obs, rewards, dones, infos = venv.step(actions)
+        steps += 1
+        running_return += float(rewards[0])
+        if eval_utils.complete_episode(dones[0], infos[0], monitored):
+            returns.append(float(infos[0].get("episode", {}).get("r", running_return)))
+            truncated_episodes += int(eval_utils.episode_end_flags(infos[0])[1])
+            running_return = 0.0
+    flush()
+    return dict(
+        expert_return=float(np.mean(returns)),
+        expert_self_ce=nll_sum / states,
+        expert_episodes=n_episodes,
+        expert_steps=steps,
+        expert_truncated_episodes=truncated_episodes,
+        expert_truncation_rate=truncated_episodes / n_episodes,
+    )
 
 
 def compute_baselines(
@@ -360,6 +411,16 @@ def compute_baselines(
         ``"expert_self_ce"``.
     """
     from imitation.experiments.ftrl.eval_utils import eval_policy_rollout
+
+    shape = (
+        getattr(getattr(expert_policy, "observation_space", None), "shape", ()) or ()
+    )
+    if len(shape) == 3:
+        result = _stream_expert_baseline(expert_policy, venv, n_expert_episodes)
+        result["random_return"] = compute_random_return(
+            venv, n_episodes=n_random_episodes
+        )
+        return result
 
     expert_result = eval_policy_rollout(
         expert_policy,
@@ -402,13 +463,27 @@ def load_or_compute_baselines(
         ``"expert_self_ce"``.
     """
     cache_path = cache_dir / env_name / "baselines.json"
+    from imitation.experiments.ftrl import env_utils, eval_utils
+
+    atari = env_utils.is_atari(env_name)
 
     if cache_path.exists():
         logger.info(f"Loading cached baselines from {cache_path}")
         with open(cache_path) as f:
             cached = json.load(f)
-        if "expert_self_ce" in cached:
+        if "expert_self_ce" in cached and (
+            not atari or cached.get("episode_rule") == eval_utils.ATARI_EPISODE_RULE
+        ):
             return cached
+        if atari:
+            import hashlib
+
+            original = cache_path.read_bytes()
+            archive = cache_path.with_name(
+                "baselines.legacy-" + hashlib.sha256(original).hexdigest() + ".json"
+            )
+            if not archive.exists():
+                archive.write_bytes(original)
         logger.info(
             f"Baselines cache at {cache_path} missing expert_self_ce; "
             f"recomputing"
@@ -416,6 +491,8 @@ def load_or_compute_baselines(
 
     logger.info(f"Computing baselines for {env_name}...")
     baselines = compute_baselines(expert_policy, venv, rng)
+    if atari:
+        baselines["episode_rule"] = eval_utils.ATARI_EPISODE_RULE
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     with open(cache_path, "w") as f:

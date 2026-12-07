@@ -35,7 +35,7 @@ retain their dedicated loaders and capacity bindings. End-to-end policies save
 full weights. These snapshots do not include optimizer or full resumption state.
 Fixed offline BC still fits, saves and evaluates once at its budget.
 
-Learning-curve defaults are 10 deterministic episodes at round 0, each round
+Learning-curve defaults are 50 deterministic episodes at round 0, each round
 through round 60, then rounds 80, 100, and so on, including the final round.
 Configure these with `--eval-episodes`, `--eval-initial-rounds`, and
 `--eval-interval`. Interval points remain multiples of the interval when the
@@ -43,6 +43,37 @@ early cutoff changes. `--eval-initial-rounds 0` disables the dense phase.
 `--full-checkpoints` disables compact storage, and `--eval-only-checkpoints`
 restores saving only evaluated rounds. Per-round retention fits data-independent
 growing baselines every round, even when `skip_unreported_fits` was requested.
+
+Atari evaluation uses a separate environment and counts Monitor episodes,
+ending on game termination or the existing 10,000-base-frame limit (about
+2,500 agent steps). Scores are unclipped returns under this capped protocol. Episodic-life `done` signals remain training trajectory boundaries,
+but are not evaluation game boundaries. Normalization uses the same capped
+episodes; legacy life-episode baseline caches are preserved before recomputation.
+Image baseline self-CE is accumulated in bounded batches instead of retaining
+all frames from 500 games.
+
+For a frozen-CNN width study, prepare one-hidden-layer width-64 teachers with
+`python -m imitation.experiments.ftrl.experts --prepare-atari-width-teachers`
+(supply `--expert-cache-dir`, `--output-cache-dir`, `--workers`, and `--n-gpus`).
+The conversion computes `ReLU(z) - ReLU(-z)` from the original logits, so it
+needs no CNN training. Release requires logit/action parity on at least 50
+Atari episodes (game end or 10,000-frame cap) and verified checkpoint identity. This preserves the
+pretrained reference, rather than certifying global optimality.
+
+Pass `--student-widths 32 16 8 4` to the existing Atari runner, pointing
+`--expert-cache-dir` at these qualified teachers. Students have fresh hidden
+and output layers over the complete frozen CNN. `--include-linear-control`
+and `--linear-expert-cache-dir` schedule the original direct-logit control in
+the same worker pool. Use `--eval-workers` to bound simultaneous frame-retaining
+evaluations independently of fitting/collection concurrency. All widths have
+distinct results, checkpoints and coverage paths. The width overview includes
+every declared width and the width-64 teacher. This is a capacity stress study;
+a narrower architecture alone does not establish an agnostic hypothesis class.
+Because the recovered teacher is linear over bounded CNN features, widths
+`w >= actions - 1` can reproduce its probabilities exactly: 20 of the 28
+game/width pairs meet this sufficient bound. The other eight are unresolved,
+not proven outside the student class. Per-evaluation truncation rates are
+recorded and plotted; the cap must be considered when interpreting returns.
 Expert qualification and normalization keep their separate evaluation budgets.
 
 Every invocation gets one UTC timestamp as its run ID. Set `EXP_RUN_ID` to a

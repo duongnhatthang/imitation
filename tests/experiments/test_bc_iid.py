@@ -83,6 +83,7 @@ def tiny_experiment(tmp_path, monkeypatch):
         beta_rampdown=1,
         bc_n_epochs=2,
         eval_interval=2,
+        eval_initial_rounds=0,
         output_dir=tmp_path / "results",
         expert_cache_dir=tmp_path / "experts",
         learning_rate=0.0,
@@ -132,7 +133,7 @@ def test_bc_iid_uses_only_expert_rollouts_and_accumulates(
         3 * m,
         4 * m,
     ]
-    evaluated = [row["round"] for row in result["per_round"] if "checkpoint" in row]
+    evaluated = [row["round"] for row in result["per_round"] if row["d_eval_size"] is not None]
     assert evaluated == [0, 2, 4]
     for row in result["per_round"][1:]:
         assert row["trajectories_collected_this_round"] == expected_trajectories

@@ -9,8 +9,10 @@ Usage:
 """
 
 import argparse
+import contextlib
 import copy
 import dataclasses
+import functools
 import gc
 import hashlib
 import json
@@ -34,6 +36,27 @@ from imitation.experiments.ftrl import env_utils, experts, policy_utils
 from imitation.util import logger as imit_logger
 
 logger = logging.getLogger(__name__)
+_EVALUATION_SLOTS = None
+
+
+def _bounded_evaluation(function):
+    """Bound simultaneous image-retaining evaluations without changing results."""
+
+    @functools.wraps(function)
+    def evaluate(*args, **kwargs):
+        with (
+            _EVALUATION_SLOTS
+            if _EVALUATION_SLOTS is not None
+            else contextlib.nullcontext()
+        ):
+            try:
+                return function(*args, **kwargs)
+            finally:
+                if _EVALUATION_SLOTS is not None:
+                    _free_memory()
+
+    return evaluate
+
 
 ALL_ALGOS = ["ftl", "ftrl", "bc", "bc_iid", "bc_prefix", "bc_pool"]
 DEFAULT_ALGOS = ["ftl", "ftrl", "bc", "bc_prefix"]
@@ -195,7 +218,15 @@ def _config_metadata(config):
     if settings.pop("paired_cold_fits"):
         settings["paired_cold_fits"] = True
         settings["paired_cold_fits_protocol"] = PAIRED_COLD_FITS_PROTOCOL
-    settings["protocol_version"] = 7
+    if settings.get("student_width") is None:
+        settings.pop("student_width", None)
+    settings["protocol_version"] = 9 if env_utils.is_atari(config.env_name) else 7
+    if env_utils.is_atari(config.env_name):
+        settings["evaluation_episode_rule"] = (
+            "Monitor game end or 10000-base-frame limit, unclipped return"
+        )
+        settings["atari_max_episode_base_frames"] = 10000
+        settings["evaluation_environment"] = "separate from collection"
     digest = hashlib.sha256()
     for name in (
         "run_experiment.py",
@@ -290,6 +321,7 @@ class ExperimentConfig:
     expert_cache_dir: pathlib.Path
     learning_rate: float = BC_LEARNING_RATE
     result_name_override: Optional[str] = None
+    student_width: Optional[int] = None
     # --- Outer-loop early stop: cross-round disagreement_rate plateau ---
     outer_early_stop: bool = True
     outer_early_stop_patience: int = 5
@@ -343,6 +375,13 @@ class ExperimentConfig:
     paired_cold_fits: bool = False
 
     def __post_init__(self) -> None:
+        if self.student_width is not None and (
+            type(self.student_width) is not int
+            or self.student_width not in (32, 16, 8, 4)
+            or not env_utils.is_atari(self.env_name)
+            or self.policy_mode != "linear"
+        ):
+            raise ValueError("Student widths 32/16/8/4 require Atari with a frozen CNN")
         if self.eval_episodes < 1:
             raise ValueError("eval_episodes must be positive")
         if self.final_eval_episodes is not None and self.final_eval_episodes < 1:
@@ -389,6 +428,7 @@ class ExperimentConfig:
             )
 
 
+@_bounded_evaluation
 def _compute_round_eval(
     policy,
     expert_policy,
@@ -479,6 +519,8 @@ def _compute_round_eval(
     for key, value in _episode_evidence(eval_utils, eval_res).items():
         if key not in result and value is not None:
             result[key] = value
+    if result.get("episode_truncated"):
+        result["episode_truncation_rate"] = float(np.mean(result["episode_truncated"]))
     if eval_seed is not None:
         result["eval_seed"] = int(eval_seed)
     if eval_seed is not None and result.get("evaluation_episode_seeds") != (
@@ -1405,16 +1447,33 @@ def run_single(config: ExperimentConfig) -> Dict[str, Any]:
         venv = env_utils.make_env(config.env_name, n_envs=1, rng=rng)
 
     # Get expert
-    expert_policy = experts.get_or_train_expert(
-        config.env_name,
-        venv,
-        cache_dir=config.expert_cache_dir,
-        # A pinned seed and a dedicated stream: the expert is shared across all
-        # cells, so it must not depend on which cell missed the cache first,
-        # and a cache miss must not perturb this cell's own RNG stream.
-        rng=np.random.default_rng(EXPERT_TRAINING_SEED),
-        seed=EXPERT_TRAINING_SEED,
+    expert_policy = (
+        experts.load_width_teacher(
+            config.env_name, config.expert_cache_dir, device=device_used
+        )
+        if config.student_width is not None
+        else experts.get_or_train_expert(
+            config.env_name,
+            venv,
+            cache_dir=config.expert_cache_dir,
+            # A pinned seed and a dedicated stream: the expert is shared across all
+            # cells, so it must not depend on which cell missed the cache first,
+            # and a cache miss must not perturb this cell's own RNG stream.
+            rng=np.random.default_rng(EXPERT_TRAINING_SEED),
+            seed=EXPERT_TRAINING_SEED,
+        )
     )
+    policy_factory = None
+    if config.student_width is not None:
+        from imitation.experiments.agnostic import capacity_policy
+
+        capacity_policy.teacher_architecture(expert_policy, 64)
+        policy_factory = functools.partial(
+            capacity_policy.make_capacity_policy,
+            hidden_width=config.student_width,
+            initialization_seed=config.seed,
+            teacher_hidden_width=64,
+        )
 
     # Seed torch's global RNG AFTER loading the expert. ``PPO.load`` resets
     # torch's RNG state (via ``torch.load``), which would clobber any manual
@@ -1461,6 +1520,21 @@ def run_single(config: ExperimentConfig) -> Dict[str, Any]:
         "baselines": baselines,
         "per_round": [],
     }
+    if config.student_width is not None:
+        result.update(
+            student_width=config.student_width,
+            teacher_width=64,
+            learner_family="capacity-one-hidden",
+            teacher=expert_policy.width_teacher_provenance,
+        )
+
+    evaluation_venv = None
+    evaluation_kwargs = {}
+    if env_utils.is_atari(config.env_name):
+        evaluation_venv = VecTransposeImage(
+            make_atari_venv(config.env_name, n_envs=1, seed=config.seed)
+        )
+        evaluation_kwargs = {"evaluation_venv": evaluation_venv}
 
     if config.algo in ROUND_LOOP_ALGOS:
         result["per_round"] = _run_dagger_variant(
@@ -1470,10 +1544,20 @@ def run_single(config: ExperimentConfig) -> Dict[str, Any]:
             rng,
             baselines,
             device=device_used,
+            policy_factory=policy_factory,
+            **evaluation_kwargs,
+            **({"evaluation_seeded": False} if evaluation_venv is not None else {}),
         )
     elif config.algo == "bc":
         result["per_round"] = _run_bc(
-            config, venv, expert_policy, rng, baselines, device=device_used
+            config,
+            venv,
+            expert_policy,
+            rng,
+            baselines,
+            device=device_used,
+            policy_factory=policy_factory,
+            **evaluation_kwargs,
         )
     else:
         raise ValueError(f"Unknown algo: {config.algo}")
@@ -1491,6 +1575,8 @@ def run_single(config: ExperimentConfig) -> Dict[str, Any]:
     logger.info(f"Saved {out_file} ({elapsed:.1f}s)")
 
     venv.close()
+    if evaluation_venv is not None:
+        evaluation_venv.close()
     _free_memory()
     return result
 
@@ -1739,6 +1825,7 @@ def _run_dagger_variant(
     offline_source: Optional[Dict[str, Any]] = None,
     round_callback: Optional[Callable[[Dict[str, Any], Dict[str, float]], None]] = None,
     evaluation_venv=None,
+    evaluation_seeded: Optional[bool] = None,
     deferred_expert_label: bool = False,
 ) -> List[Dict[str, Any]]:
     """Run Stagger, FTRL, BC-iid, BC-prefix or BC-pool on shared mechanics.
@@ -1778,7 +1865,7 @@ def _run_dagger_variant(
     def evaluate_policy(budget: int, final: bool) -> Dict[str, Any]:
         eval_kwargs = (
             {"eval_seed": paired_eval_seed(config.seed, budget)}
-            if evaluation_venv is not None
+            if evaluation_venv is not None and evaluation_seeded is not False
             else _paired_eval_kwargs(config, budget)
         )
         return _compute_round_eval(
@@ -1815,7 +1902,7 @@ def _run_dagger_variant(
 
     # Per-cell unique tag so parallel sweep workers don't collide on
     # tb/scratch dirs when multiple (lr, sp) cells share env+seed.
-    cell_name = config.result_name_override or config.algo
+    cell_name = _cell_name(config)
     cell_tag = f"{cell_name}_{config.env_name}_seed{config.seed}"
 
     # Create custom logger (suppress output)
@@ -2139,9 +2226,15 @@ def _collect_and_subsample_transitions(
     raise ValueError(f"Unknown subsample strategy: {strategy!r}")
 
 
+def _cell_name(config):
+    """Disambiguate widths in results, checkpoints, TensorBoard and demos."""
+    name = config.result_name_override or config.algo
+    return name if config.student_width is None else f"{name}_w{config.student_width}"
+
+
 def _policy_path(config, round_num) -> pathlib.Path:
     """Where `_save_policy` keeps the policy from ``round_num``."""
-    name = config.result_name_override or config.algo
+    name = _cell_name(config)
     return (
         config.output_dir
         / "checkpoints"
@@ -2217,6 +2310,7 @@ def _shared_expert_data(config, venv, expert_policy):
         # and Atari life-reset wrapper state in the worker's training environment.
         if env_utils.is_atari(config.env_name):
             from stable_baselines3.common.vec_env import VecTransposeImage
+
             from imitation.experiments.ftrl.atari_utils import make_atari_venv
 
             data_env = VecTransposeImage(
@@ -2309,6 +2403,9 @@ def _run_bc(
     rng: np.random.Generator,
     baselines: Dict[str, float],
     device: str = "cpu",
+    *,
+    policy_factory: Optional[Callable[[Any], Any]] = None,
+    evaluation_venv=None,
 ) -> List[Dict[str, Any]]:
     """Fixed BC baseline: train once on the full expert dataset.
 
@@ -2318,8 +2415,10 @@ def _run_bc(
     total_timesteps = config.n_rounds * config.samples_per_round
 
     if config.policy_mode == "linear":
-        policy = policy_utils.create_linear_policy(expert_policy)
+        policy = (policy_factory or policy_utils.create_linear_policy)(expert_policy)
     else:
+        if policy_factory is not None:
+            raise ValueError("policy_factory requires policy_mode='linear'")
         policy = policy_utils.create_end_to_end_policy(
             venv.observation_space, venv.action_space
         )
@@ -2327,7 +2426,9 @@ def _run_bc(
     all_transitions = _shared_expert_data(config, venv, expert_policy)
 
     bc_scratch = (
-        config.output_dir / "scratch" / f"bc_{config.env_name}_seed{config.seed}"
+        config.output_dir
+        / "scratch"
+        / f"{_cell_name(config)}_{config.env_name}_seed{config.seed}"
     )
     if bc_scratch.exists():
         shutil.rmtree(bc_scratch)
@@ -2340,13 +2441,13 @@ def _run_bc(
         all_transitions,
         rng,
         device=device,
-        tb_tag=f"bc_{config.env_name}_{config.seed}",
+        tb_tag=f"{_cell_name(config)}_{config.env_name}_{config.seed}",
     )
 
     eval_data = _compute_round_eval(
         bc_trainer.policy,
         expert_policy,
-        venv,
+        venv if evaluation_venv is None else evaluation_venv,
         baselines,
         n_episodes=_eval_episodes(config, final=True),
         **_paired_eval_kwargs(config, len(all_transitions)),
@@ -2355,7 +2456,11 @@ def _run_bc(
     eval_data.update(
         _checkpoint_fields(config, bc_trainer.policy, config.n_rounds),
     )
-    l2_norms = [th.sum(th.square(w)).item() for w in bc_trainer.policy.parameters()]
+    l2_norms = [
+        th.sum(th.square(w)).item()
+        for w in bc_trainer.policy.parameters()
+        if policy_factory is None or w.requires_grad
+    ]
     l2_norm = sum(l2_norms) / 2
 
     return [
@@ -2374,7 +2479,7 @@ def _run_bc(
 def _result_path(config: ExperimentConfig) -> pathlib.Path:
     """Return the output JSON path for a given experiment config."""
     env_dir = config.output_dir / config.env_name.replace("/", "_")
-    name = config.result_name_override or config.algo
+    name = _cell_name(config)
     return env_dir / f"{name}_{config.policy_mode}_seed{config.seed}.json"
 
 
@@ -2402,7 +2507,7 @@ _WORKER_GPU_ID: Optional[int] = None
 _GPU_HANDOUT_TIMEOUT_S = 30
 
 
-def _worker_init(gpu_queue):
+def _worker_init(gpu_queue, evaluation_slots=None):
     """Pool initializer: assign each worker to a GPU from the queue.
 
     The parent fills the queue before creating the pool, but
@@ -2413,7 +2518,8 @@ def _worker_init(gpu_queue):
     it is exactly the "silently misplaced worker" failure the GPU mask in run.sh
     is trying to avoid. Block briefly instead, and say what each worker got.
     """
-    global _WORKER_GPU_ID
+    global _WORKER_GPU_ID, _EVALUATION_SLOTS
+    _EVALUATION_SLOTS = evaluation_slots
     try:
         gpu_id = gpu_queue.get(timeout=_GPU_HANDOUT_TIMEOUT_S)
     except Exception:
@@ -2471,49 +2577,113 @@ def _run_single_wrapper(args):
 def build_configs(args: argparse.Namespace) -> List[ExperimentConfig]:
     """Build list of experiment configs from CLI args."""
     configs = []
+    widths = list(
+        getattr(args, "student_widths", None) or [getattr(args, "student_width", None)]
+    )
+    include_control = getattr(args, "include_linear_control", False)
+    if include_control:
+        if widths == [None] or not getattr(args, "linear_expert_cache_dir", None):
+            raise ValueError(
+                "A linear control needs student widths and its original expert cache"
+            )
+        widths = [None] + widths
     for env_name in args.envs:
         for algo in args.algos:
             for seed in range(args.seeds):
-                configs.append(
-                    ExperimentConfig(
-                        algo=algo,
-                        env_name=env_name,
-                        seed=seed,
-                        policy_mode=args.policy_mode,
-                        n_rounds=args.n_rounds,
-                        samples_per_round=args.samples_per_round,
-                        trajectories_per_round=getattr(
-                            args, "trajectories_per_round", 1
-                        ),
-                        l2_lambda=args.l2_lambda,
-                        l2_decay=args.l2_decay,
-                        warm_start=args.warm_start,
-                        beta_rampdown=args.beta_rampdown,
-                        bc_n_epochs=args.bc_n_epochs,
-                        eval_interval=args.eval_interval,
-                        eval_initial_rounds=getattr(args, "eval_initial_rounds", EVAL_INITIAL_ROUNDS),
-                        save_every_round=getattr(args, "save_every_round", True),
-                        compact_checkpoints=getattr(args, "compact_checkpoints", True),
-                        eval_episodes=getattr(args, "eval_episodes", EVAL_EPISODES),
-                        final_eval_episodes=getattr(args, "final_eval_episodes", None),
-                        fit_rule=getattr(args, "fit_rule", FIT_RULE_PLATEAU),
-                        output_dir=pathlib.Path(args.output_dir),
-                        expert_cache_dir=pathlib.Path(args.expert_cache_dir),
-                        learning_rate=args.learning_rate,
-                        subsample_strategy=getattr(args, "subsample_strategy", None),
-                        outer_early_stop=args.outer_early_stop,
-                        outer_early_stop_patience=args.outer_early_stop_patience,
-                        outer_early_stop_min_delta=args.outer_early_stop_min_delta,
-                        outer_early_stop_disagreement_ceiling=args.outer_early_stop_disagreement_ceiling,
-                        inner_early_stop=args.inner_early_stop,
-                        inner_early_stop_patience=args.inner_early_stop_patience,
-                        inner_early_stop_min_delta=args.inner_early_stop_min_delta,
-                        inner_early_stop_val_frac=args.inner_early_stop_val_frac,
-                        inner_early_stop_min_val_size=args.inner_early_stop_min_val_size,
-                        inner_early_stop_min_epochs=args.inner_early_stop_min_epochs,
+                for student_width in widths:
+                    configs.append(
+                        ExperimentConfig(
+                            algo=algo,
+                            env_name=env_name,
+                            seed=seed,
+                            policy_mode=args.policy_mode,
+                            student_width=student_width,
+                            n_rounds=args.n_rounds,
+                            samples_per_round=args.samples_per_round,
+                            trajectories_per_round=getattr(
+                                args, "trajectories_per_round", 1
+                            ),
+                            l2_lambda=args.l2_lambda,
+                            l2_decay=args.l2_decay,
+                            warm_start=args.warm_start,
+                            beta_rampdown=args.beta_rampdown,
+                            bc_n_epochs=args.bc_n_epochs,
+                            eval_interval=args.eval_interval,
+                            eval_initial_rounds=getattr(
+                                args, "eval_initial_rounds", EVAL_INITIAL_ROUNDS
+                            ),
+                            save_every_round=getattr(args, "save_every_round", True),
+                            compact_checkpoints=getattr(
+                                args, "compact_checkpoints", True
+                            ),
+                            eval_episodes=getattr(args, "eval_episodes", EVAL_EPISODES),
+                            final_eval_episodes=getattr(
+                                args, "final_eval_episodes", None
+                            ),
+                            fit_rule=getattr(args, "fit_rule", FIT_RULE_PLATEAU),
+                            output_dir=pathlib.Path(args.output_dir),
+                            expert_cache_dir=pathlib.Path(
+                                args.linear_expert_cache_dir
+                                if include_control and student_width is None
+                                else args.expert_cache_dir
+                            ),
+                            learning_rate=args.learning_rate,
+                            subsample_strategy=getattr(
+                                args, "subsample_strategy", None
+                            ),
+                            outer_early_stop=args.outer_early_stop,
+                            outer_early_stop_patience=args.outer_early_stop_patience,
+                            outer_early_stop_min_delta=args.outer_early_stop_min_delta,
+                            outer_early_stop_disagreement_ceiling=args.outer_early_stop_disagreement_ceiling,
+                            inner_early_stop=args.inner_early_stop,
+                            inner_early_stop_patience=args.inner_early_stop_patience,
+                            inner_early_stop_min_delta=args.inner_early_stop_min_delta,
+                            inner_early_stop_val_frac=args.inner_early_stop_val_frac,
+                            inner_early_stop_min_val_size=args.inner_early_stop_min_val_size,
+                            inner_early_stop_min_epochs=args.inner_early_stop_min_epochs,
+                        )
                     )
-                )
     return configs
+
+
+def _prepare_experts(configs):
+    """Validate each actual teacher/cache pair before parallel dispatch."""
+    seen = set()
+    for config in configs:
+        key = (
+            config.env_name,
+            config.expert_cache_dir,
+            config.student_width is not None,
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        if config.student_width is not None:
+            experts.load_width_teacher(
+                config.env_name, config.expert_cache_dir, device="cpu"
+            )
+            continue
+        rng = np.random.default_rng(0)
+        if env_utils.is_atari(config.env_name):
+            from stable_baselines3.common.vec_env import VecTransposeImage
+            from imitation.experiments.ftrl.atari_utils import make_atari_venv
+
+            checkpoint = config.expert_cache_dir / config.env_name / "model.zip"
+            if not checkpoint.is_file():
+                raise FileNotFoundError(f"Missing pinned Atari expert: {checkpoint}")
+            venv = VecTransposeImage(make_atari_venv(config.env_name, n_envs=1, seed=0))
+        else:
+            venv = env_utils.make_env(config.env_name, n_envs=1, rng=rng)
+        try:
+            experts.get_or_train_expert(
+                config.env_name,
+                venv,
+                cache_dir=config.expert_cache_dir,
+                rng=rng,
+                seed=0,
+            )
+        finally:
+            venv.close()
 
 
 def main():
@@ -2644,6 +2814,27 @@ def main():
         help="Policy training mode",
     )
     parser.add_argument(
+        "--student-width",
+        "--student-widths",
+        dest="student_widths",
+        type=int,
+        nargs="+",
+        choices=(32, 16, 8, 4),
+        default=None,
+        help="Fresh one-hidden student over a qualified width-64 teacher's frozen Atari CNN",
+    )
+    parser.add_argument(
+        "--include-linear-control",
+        action="store_true",
+        help="Schedule the original direct-head control in the same worker pool",
+    )
+    parser.add_argument(
+        "--linear-expert-cache-dir",
+        type=str,
+        default=None,
+        help="Original pretrained expert cache for --include-linear-control",
+    )
+    parser.add_argument(
         "--l2-lambda",
         type=float,
         default=0.01,
@@ -2737,6 +2928,12 @@ def main():
         help="Number of parallel workers (1=sequential)",
     )
     parser.add_argument(
+        "--eval-workers",
+        type=int,
+        default=None,
+        help="Limit concurrent image-retaining evaluations while other workers fit or collect",
+    )
+    parser.add_argument(
         "--n-gpus",
         type=int,
         default=0,
@@ -2793,6 +2990,8 @@ def main():
     if args.subsample_strategy == "uniform" and "bc_prefix" in args.algos:
         parser.error("bc_prefix requires prefix sampling")
     args.envs = resolve_envs(env_group=args.env_group, envs=args.envs)
+    if args.eval_workers is not None and not 1 <= args.eval_workers <= args.n_workers:
+        parser.error("--eval-workers must be between 1 and --n-workers")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -2857,30 +3056,7 @@ def main():
         logger.info("All experiments already cached. Nothing to run.")
         return
 
-    # Pre-train and cache experts sequentially before parallel dispatch.
-    # Without this, parallel workers all see "no cache" simultaneously and
-    # redundantly train the same expert (e.g. 15 workers each training
-    # MountainCar for 1M steps instead of one training + 14 cache hits).
-    expert_cache_dir = pathlib.Path(args.expert_cache_dir)
-    for env_name in args.envs:
-        rng = np.random.default_rng(0)
-        if env_utils.is_atari(env_name):
-            from stable_baselines3.common.vec_env import VecTransposeImage
-
-            from imitation.experiments.ftrl.atari_utils import make_atari_venv
-
-            venv = make_atari_venv(env_name, n_envs=1, seed=0)
-            venv = VecTransposeImage(venv)
-        else:
-            venv = env_utils.make_env(env_name, n_envs=1, rng=rng)
-        experts.get_or_train_expert(
-            env_name,
-            venv,
-            cache_dir=expert_cache_dir,
-            rng=rng,
-            seed=0,
-        )
-        venv.close()
+    _prepare_experts(configs)
 
     start_time = time.time()
 
@@ -2911,6 +3087,9 @@ def main():
             )
     else:
         ctx = multiprocessing.get_context("spawn")
+        evaluation_slots = (
+            ctx.BoundedSemaphore(args.eval_workers) if args.eval_workers else None
+        )
         # Build a queue of GPU IDs to hand out to workers (cycling).
         gpu_queue = ctx.Queue()
         if args.n_gpus > 0:
@@ -2923,7 +3102,7 @@ def main():
         with ctx.Pool(
             args.n_workers,
             initializer=_worker_init,
-            initargs=(gpu_queue,),
+            initargs=(gpu_queue, evaluation_slots),
         ) as pool:
             results = []
             for i, result in enumerate(

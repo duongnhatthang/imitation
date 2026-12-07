@@ -90,6 +90,7 @@ def _draw_bc_hlines(
     axes: List[plt.Axes],
     env_df: pd.DataFrame,
     metrics: List[str],
+    band: str = "ci",
 ) -> Dict[str, float]:
     """Draw BC as horizontal reference lines at the stored values, unclipped.
 
@@ -100,15 +101,16 @@ def _draw_bc_hlines(
     bc_df = env_df[env_df["algo"] == "bc"]
     if bc_df.empty:
         return drawn
-    bc_row = bc_df.iloc[0]
     color = ALGO_COLORS.get("bc", "#17a663")
     linestyle = ALGO_LINESTYLES.get("bc", "--")
     label = ALGO_LABELS.get("bc", "BC (fixed)")
 
     for ax, metric in zip(axes, metrics):
-        val = bc_row.get(metric)
-        if val is None or (isinstance(val, float) and np.isnan(val)):
+        values = bc_df.drop_duplicates("seed")[metric].dropna().to_numpy(dtype=float)
+        if not len(values):
             continue
+        val, lower, upper = _compute_center_and_band(values, band)
+        ax.axhspan(lower, upper, color=color, alpha=0.10, linewidth=0)
         ax.axhline(
             y=float(val),
             color=color,
@@ -261,6 +263,13 @@ def load_results(results_dir: pathlib.Path) -> pd.DataFrame:
                 "env": data["env"],
                 "seed": data["seed"],
                 "policy_mode": data.get("policy_mode", "unknown"),
+                "student_width": data.get("student_width", 0),
+                "teacher_width": data.get("teacher_width"),
+                "n_actions": data.get("teacher", {})
+                .get("architecture", {})
+                .get("n_actions"),
+                "episode_truncation_rate": m.get("episode_truncation_rate"),
+                "eval_episodes": data.get("config", {}).get("eval_episodes"),
                 "round": m["round"],
                 "n_observations": m.get("n_observations", 0),
                 "train_cross_entropy": m.get("train_cross_entropy"),
@@ -327,6 +336,14 @@ def _check_stale_data(df: pd.DataFrame) -> None:
                     return
 
 
+def _metric_groups(df):
+    """Keep different student hypotheses separate in cumulative metrics."""
+    columns = ["algo", "env", "seed"]
+    if "student_width" in df:
+        columns.append("student_width")
+    return columns
+
+
 def compute_cumulative_loss(df: pd.DataFrame) -> pd.DataFrame:
     """Compute cumulative rollout cross-entropy per (algo, env, seed).
 
@@ -341,20 +358,19 @@ def compute_cumulative_loss(df: pd.DataFrame) -> pd.DataFrame:
         columns. Rows with missing ``rollout_cross_entropy`` contribute
         nothing to the cumulative sum.
     """
-    df = df.sort_values(["algo", "env", "seed", "round"]).copy()
+    groups = _metric_groups(df)
+    df = df.sort_values(groups + ["round"]).copy()
     # cumsum over eval points; NaN entries (non-eval rounds) contribute 0
     # to the running sum but keep NaN in the cum_loss column so the line
     # plot skips those rounds.
     df["_rce_filled"] = df["rollout_cross_entropy"].fillna(0.0)
-    df["cum_loss"] = df.groupby(["algo", "env", "seed"])["_rce_filled"].cumsum()
+    df["cum_loss"] = df.groupby(groups)["_rce_filled"].cumsum()
     df.loc[df["rollout_cross_entropy"].isna(), "cum_loss"] = np.nan
     df.drop(columns=["_rce_filled"], inplace=True)
 
     if "expert_rollout_cross_entropy" in df.columns:
         df["_erce_filled"] = df["expert_rollout_cross_entropy"].fillna(0.0)
-        df["cum_expert_loss"] = df.groupby(["algo", "env", "seed"])[
-            "_erce_filled"
-        ].cumsum()
+        df["cum_expert_loss"] = df.groupby(groups)["_erce_filled"].cumsum()
         df.loc[df["expert_rollout_cross_entropy"].isna(), "cum_expert_loss"] = np.nan
         df.drop(columns=["_erce_filled"], inplace=True)
     return df
@@ -388,7 +404,7 @@ def compute_cumulative_regret(df: pd.DataFrame) -> pd.DataFrame:
         # Fallback: treat expert loss as constant expert_self_ce per eval
         # point. Count eval points seen so far per run.
         df["_is_eval"] = df["rollout_cross_entropy"].notna().astype(int)
-        df["_eval_count"] = df.groupby(["algo", "env", "seed"])["_is_eval"].cumsum()
+        df["_eval_count"] = df.groupby(_metric_groups(df))["_is_eval"].cumsum()
         df["cum_regret"] = df["cum_loss"] - df["_eval_count"] * df["expert_self_ce"]
         df.drop(columns=["_is_eval", "_eval_count"], inplace=True)
     return df
@@ -539,6 +555,11 @@ def plot_env(
 
     policy_modes = env_df["policy_mode"].unique()
     mode_str = policy_modes[0] if len(policy_modes) == 1 else "mixed"
+    if "student_width" in env_df and env_df["student_width"].gt(0).any():
+        widths = sorted(env_df["student_width"].unique())
+        if len(widths) != 1:
+            raise ValueError("A per-width plot cannot mix student widths")
+        mode_str = f"full frozen CNN; student {int(widths[0])}, teacher 64 ReLU"
 
     # Wider figure so the subtitle has room to breathe and long formulas
     # don't overflow. Room at top is controlled via subplots_adjust;
@@ -563,7 +584,17 @@ def plot_env(
         hspace=0.38,
     )
     fig.suptitle(
-        f"{env_name}  ({mode_str})",
+        f"{env_name}  ({mode_str})"
+        + (
+            "\nGame end or 10,000-base-frame cap; full frozen CNN; "
+            + (
+                "capacity stress, realizability not excluded"
+                if "student" in mode_str
+                else "direct-head control"
+            )
+            if "NoFrameskip" in env_name
+            else ""
+        ),
         fontsize=15,
         fontweight="bold",
         y=0.98,
@@ -665,6 +696,7 @@ def plot_env(
             "disagreement_rate",
             "cum_regret",
         ],
+        band=band,
     )
     if return_limits is None:
         series = []
@@ -716,6 +748,52 @@ def plot_env(
     logger.info(f"Saved plot: {output_path}")
 
 
+def plot_width_overview(df, env_name, output_path, band="ci"):
+    """Show every declared student width, including explicit pending panels."""
+    widths = (32, 16, 8, 4)
+    metrics = ("normalized_return", "disagreement_rate", "rollout_cross_entropy")
+    titles = ("Normalized return", "On-policy disagreement", "Rollout cross-entropy")
+    fig, axes = plt.subplots(4, 3, figsize=(14, 13), constrained_layout=True)
+    selected = df[df["env"] == env_name]
+    for row, width in enumerate(widths):
+        group = selected[selected["student_width"] == width]
+        for column, (metric, title) in enumerate(zip(metrics, titles)):
+            ax = axes[row, column]
+            if group.empty:
+                ax.text(0.5, 0.5, "Pending", transform=ax.transAxes, ha="center")
+            else:
+                _plot_metric(ax, group, metric, f"w={width}: {title}", band=band)
+                _draw_bc_hlines([ax], group, [metric], band=band)
+            if column == 0:
+                set_normalized_return_axis(ax)
+                ax.axhline(
+                    1.0, color=ALGO_COLORS["expert"], linestyle="--", linewidth=1
+                )
+            ax.set_xlabel("Retained expert labels")
+            action_counts = group.get("n_actions", pd.Series(dtype=float)).dropna()
+            realizable = len(action_counts) and width >= int(action_counts.iloc[0]) - 1
+            note = "; realizable" if realizable else "; realizability unresolved"
+            ax.set_title(f"Student {width}: {title}{note}", fontsize=9)
+    budget = int(selected["n_observations"].max())
+    episodes = (
+        selected["eval_episodes"].dropna().unique()
+        if "eval_episodes" in selected
+        else []
+    )
+    episode_label = str(int(episodes[0])) if len(episodes) == 1 else "recorded"
+    fig.suptitle(
+        f"{env_name}: student widths 32 / 16 / 8 / 4; teacher width 64 ReLU\n"
+        f"Full frozen CNN (512 features), full observations; {selected['seed'].nunique()} seeds; "
+        f"budget {budget} labels; {episode_label} episodes/evaluation; capacity stress\n"
+        "Game end or 10,000-base-frame cap; teacher is linear over CNN features",
+        fontsize=13,
+    )
+    output_path = pathlib.Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150)
+    plt.close(fig)
+
+
 def plot_all(
     results_dir: pathlib.Path,
     output_dir: pathlib.Path,
@@ -760,18 +838,74 @@ def plot_all(
         parent = pathlib.Path(output_dir)
         if not flat_output:
             parent /= _env_category(env_name)
+        env_data = df[df["env"] == env_name]
+        if (
+            "NoFrameskip" in env_name
+            and env_data["episode_truncation_rate"].notna().any()
+        ):
+            fig, ax = plt.subplots(figsize=(10, 5))
+            for width, subset in env_data.groupby("student_width"):
+                for algo, rows in subset.groupby("algo"):
+                    means = rows.groupby("n_observations")[
+                        "episode_truncation_rate"
+                    ].mean()
+                    ax.plot(
+                        means.index,
+                        means.values,
+                        label=f"{algo}, "
+                        + (
+                            f"student {int(width)}, teacher 64"
+                            if width
+                            else "direct-head control"
+                        ),
+                    )
+            ax.set(
+                xlabel="Retained labels",
+                ylabel="Fraction truncated",
+                ylim=(0, 1),
+                title=f"{env_name}: 10,000-base-frame cap, full frozen CNN\nMean across training seeds; main study",
+            )
+            ax.legend(fontsize=7, ncol=2)
+            fig.tight_layout()
+            diagnostic = parent / "diagnostics" / f"{safe_name}__truncation.png"
+            diagnostic.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(diagnostic, dpi=150)
+            plt.close(fig)
+            saved_paths.append(diagnostic)
+        widths = sorted(int(w) for w in env_data["student_width"].unique() if w > 0)
+        if widths:
+            for width in widths:
+                path = parent / f"{safe_name}__student-width-{width}.png"
+                plot_env(
+                    env_data[env_data["student_width"] == width],
+                    env_name,
+                    path,
+                    show_expert_on_loss=show_expert_on_loss,
+                    band=band,
+                )
+                saved_paths.append(path)
+            overview = parent / f"{safe_name}__all-widths.png"
+            plot_width_overview(
+                env_data[env_data["student_width"] > 0], env_name, overview, band
+            )
+            saved_paths.append(overview)
+            if not env_data["student_width"].eq(0).any():
+                continue
+            env_data = env_data[env_data["student_width"] == 0]
         out_path = parent / f"{safe_name}.png"
         cal = (calibration_data or {}).get(env_name)
         plot_env(
-            df,
+            env_data,
             env_name,
             out_path,
             show_expert_on_loss=show_expert_on_loss,
             calibration=cal,
             band=band,
-            return_limits=None
-            if zoom_classical_return and _env_category(env_name) == "classical"
-            else NORMALIZED_RETURN_YLIM,
+            return_limits=(
+                None
+                if zoom_classical_return and _env_category(env_name) == "classical"
+                else NORMALIZED_RETURN_YLIM
+            ),
         )
         saved_paths.append(out_path)
 

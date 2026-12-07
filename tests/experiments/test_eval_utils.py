@@ -2,9 +2,10 @@
 
 import numpy as np
 import pytest
+from stable_baselines3 import PPO
 from stable_baselines3.common.evaluation import evaluate_policy
 
-from imitation.experiments.ftrl import env_utils, experts
+from imitation.experiments.ftrl import env_utils
 from imitation.experiments.ftrl.eval_utils import (
     EvalResult,
     RolloutBatch,
@@ -17,13 +18,11 @@ def test_eval_matches_sb3_evaluate_policy_cartpole(tmp_path):
     """eval_policy_rollout must match SB3's evaluate_policy on CartPole."""
     rng = np.random.default_rng(0)
     venv = env_utils.make_env("CartPole-v1", n_envs=1, rng=rng)
-    expert = experts.get_or_train_expert(
-        "CartPole-v1", venv, cache_dir=tmp_path, rng=rng, seed=0
-    )
+    expert = PPO("MlpPolicy", venv, device="cpu", seed=0).policy
 
-    venv.reset()
+    venv.seed(123)
     ours = eval_policy_rollout(expert, venv, n_episodes=20, deterministic=True)
-    venv.reset()
+    venv.seed(123)
     sb3_mean, _ = evaluate_policy(
         expert, venv, n_eval_episodes=20, deterministic=True
     )
@@ -54,9 +53,7 @@ def test_rollout_batch_expert_actions_are_argmax(tmp_path):
     the expert's deterministic argmax at every visited state."""
     rng = np.random.default_rng(0)
     venv = env_utils.make_env("CartPole-v1", n_envs=1, rng=rng)
-    expert = experts.get_or_train_expert(
-        "CartPole-v1", venv, cache_dir=tmp_path, rng=rng, seed=0
-    )
+    expert = PPO("MlpPolicy", venv, device="cpu", seed=0).policy
 
     res = eval_policy_rollout(
         expert, venv, n_episodes=5, deterministic=True, expert_policy=expert
@@ -77,9 +74,7 @@ def test_compute_sampled_action_ce_matches_bc_loss_calculator(tmp_path):
 
     rng = np.random.default_rng(0)
     venv = env_utils.make_env("CartPole-v1", n_envs=1, rng=rng)
-    expert = experts.get_or_train_expert(
-        "CartPole-v1", venv, cache_dir=tmp_path, rng=rng, seed=0
-    )
+    expert = PPO("MlpPolicy", venv, device="cpu", seed=0).policy
 
     res = eval_policy_rollout(
         expert, venv, n_episodes=3, deterministic=True, expert_policy=expert

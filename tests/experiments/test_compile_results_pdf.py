@@ -204,3 +204,32 @@ def test_document_pdf_pages_are_not_figures(tmp_path):
         "Classical / Method comparison",
         "Classical / Reference profiles",
     ]
+
+
+def test_runtime_and_diagnostics_are_excluded_by_default(tmp_path):
+    names = [
+        "atari/learning_curves/PongNoFrameskip-v4.png",
+        "atari/runtime/direct-head-control/runtime.png",
+        "atari/coverage/PongNoFrameskip-v4/PongNoFrameskip-v4_seed0.png",
+        "atari/diagnostics/PongNoFrameskip-v4__truncation.png",
+    ]
+    for name in names:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    default_pages = compiler.figure_pages(tmp_path)
+    assert [section for section, _, _ in default_pages] == [
+        "Learning curves",
+        "Coverage",
+    ]
+
+    full_pages = compiler.figure_pages(
+        tmp_path, include_runtime=True, include_diagnostics=True
+    )
+    assert [section for section, _, _ in full_pages] == [
+        "Learning curves",
+        "Runtime",
+        "Coverage",
+        "Diagnostics",
+    ]

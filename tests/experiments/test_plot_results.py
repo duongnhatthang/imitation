@@ -462,7 +462,9 @@ def test_restriction_comparison_preserves_out_of_range_values(
     assert band_y.min() == pytest.approx(min(curve_lows), abs=1e-12)
     assert band_y.max() == pytest.approx(max(curve_highs), abs=1e-12)
     (bc_band,) = ret_ax.patches
-    bc_band_y = np.asarray(bc_band.get_xy())[:, 1]
+    bc_band_y = (
+        bc_band.get_path().transformed(bc_band.get_patch_transform()).vertices[:, 1]
+    )
     assert bc_band_y.min() == pytest.approx(bc_mean - bc_sem, abs=1e-12)
     assert bc_band_y.max() == pytest.approx(bc_mean + bc_sem, abs=1e-12)
     assert ret_ax.get_ylim() == (-0.5, 1.5)
@@ -800,7 +802,13 @@ def test_restriction_comparison_axes_near_bounds_keep_values(
     (ftl_ce,) = _panel_lines(ce_ax, "ftl")
     assert ftl_ce.get_ydata()[1] == pytest.approx(mean, abs=1e-15)
     ce_band = _band_vertices(ce_ax)
-    ce_band = np.concatenate([ce_band, np.asarray(ce_ax.patches[0].get_xy())[:, 1]])
+    patch = ce_ax.patches[0]
+    ce_band = np.concatenate(
+        [
+            ce_band,
+            patch.get_path().transformed(patch.get_patch_transform()).vertices[:, 1],
+        ]
+    )
     assert ce_band.min() == pytest.approx(min(all_ce), abs=1e-15)
     assert ce_band.max() == pytest.approx(max(all_ce), abs=1e-15)
     dis_high = max(dis_edges)

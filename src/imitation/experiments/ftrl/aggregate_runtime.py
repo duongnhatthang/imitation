@@ -12,7 +12,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
 
-def collect_runtimes(results_dir) -> pd.DataFrame:
+def collect_runtimes(results_dir, student_width=None) -> pd.DataFrame:
     """Scan result JSONs and return one row per run with its elapsed seconds."""
     results_dir = pathlib.Path(results_dir)
     rows: List[dict] = []
@@ -24,6 +24,8 @@ def collect_runtimes(results_dir) -> pd.DataFrame:
         except (ValueError, OSError):
             continue
         if "elapsed_seconds" not in data:
+            continue
+        if student_width is not None and data.get("student_width", 0) != student_width:
             continue
         rows.append(
             {
@@ -43,7 +45,7 @@ def write_runtime_csv(df: pd.DataFrame, path) -> None:
     df.sort_values(["env", "algo", "seed"]).to_csv(path, index=False)
 
 
-def plot_runtime_bar(df: pd.DataFrame, path) -> None:
+def plot_runtime_bar(df: pd.DataFrame, path, title=None) -> None:
     """Grouped bar chart of mean elapsed seconds by (env, algo)."""
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,7 +69,7 @@ def plot_runtime_bar(df: pd.DataFrame, path) -> None:
     ax.set_xticks([j + width * (len(algos) - 1) / 2 for j in range(len(envs))])
     ax.set_xticklabels(envs, rotation=30, ha="right")
     ax.set_ylabel("elapsed_seconds (mean +/- std)")
-    ax.set_title("Per-run wall-clock by env and algorithm")
+    ax.set_title(title or "Per-run wall-clock by env and algorithm")
     ax.legend()
     fig.tight_layout()
     fig.savefig(path, dpi=150)
@@ -83,11 +85,19 @@ def main(argv: Optional[list] = None) -> None:
     parser = argparse.ArgumentParser(description="Aggregate FTRL run wall-clock.")
     parser.add_argument("--results-dir", required=True)
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--title", default=None)
+    parser.add_argument(
+        "--student-width",
+        type=int,
+        choices=(0, 32, 16, 8, 4),
+        default=None,
+        help="Filter a width; 0 selects the direct-logit control",
+    )
     args = parser.parse_args(argv)
     out = pathlib.Path(args.output_dir)
-    df = collect_runtimes(args.results_dir)
+    df = collect_runtimes(args.results_dir, student_width=args.student_width)
     write_runtime_csv(df, out / "runtime.csv")
-    plot_runtime_bar(df, out / "runtime.png")
+    plot_runtime_bar(df, out / "runtime.png", title=args.title)
     print(f"Wrote {out / 'runtime.csv'} and {out / 'runtime.png'} ({len(df)} runs)")
 
 

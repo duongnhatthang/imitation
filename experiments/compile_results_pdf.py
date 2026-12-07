@@ -21,7 +21,7 @@ DOCUMENT_PAGES = {
 }
 
 
-def figure_pages(root):
+def figure_pages(root, *, include_runtime=False, include_diagnostics=False):
     """Select current figures, grouping tasks and keeping coverage legible."""
     pages = []
     final_report = any(
@@ -76,13 +76,14 @@ def figure_pages(root):
                             section = "Reference profiles"
                     pages.append((section, family, [path]))
 
-        runtime = sorted(
-            p
-            for p in (base / "runtime").rglob("*")
-            if p.suffix.lower() in IMAGE_SUFFIXES
-        )
-        for index in range(0, len(runtime), 2):
-            pages.append(("Runtime", family, runtime[index : index + 2]))
+        if include_runtime:
+            runtime = sorted(
+                p
+                for p in (base / "runtime").rglob("*")
+                if p.suffix.lower() in IMAGE_SUFFIXES
+            )
+            for index in range(0, len(runtime), 2):
+                pages.append(("Runtime", family, runtime[index : index + 2]))
 
         coverage = sorted(
             p
@@ -108,13 +109,14 @@ def figure_pages(root):
             for index in range(0, len(group), 2):
                 pages.append(("Coverage", family, group[index : index + 2]))
 
-        diagnostics = sorted(
-            p
-            for p in (base / "diagnostics").rglob("*")
-            if p.suffix.lower() in IMAGE_SUFFIXES
-        )
-        for path in diagnostics:
-            pages.append(("Diagnostics", family, [path]))
+        if include_diagnostics:
+            diagnostics = sorted(
+                p
+                for p in (base / "diagnostics").rglob("*")
+                if p.suffix.lower() in IMAGE_SUFFIXES
+            )
+            for path in diagnostics:
+                pages.append(("Diagnostics", family, [path]))
     return pages
 
 
@@ -169,7 +171,7 @@ def caption(section, final_report=False):
     }[section]
 
 
-def build_report(plots_dir, run_id):
+def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostics=False):
     """Write a deterministic review PDF and preserve any older PDF bytes."""
     from PIL import Image, ImageChops
     from reportlab.lib.colors import HexColor
@@ -181,7 +183,11 @@ def build_report(plots_dir, run_id):
     from xml.sax.saxutils import escape
 
     root = Path(plots_dir)
-    pages = figure_pages(root)
+    pages = figure_pages(
+        root,
+        include_runtime=include_runtime,
+        include_diagnostics=include_diagnostics,
+    )
     if not pages:
         raise ValueError("No current plot images were found")
     output = root / OUTPUT_NAME
@@ -217,10 +223,22 @@ def build_report(plots_dir, run_id):
         )
         pdf.setTitle("Imitation learning experiment results | " + run_id)
         pdf.setAuthor("Imitation learning experiments")
+        default_sections = ["learning curves"]
+        if include_runtime:
+            default_sections.append("runtime")
+        default_sections.append("representative coverage")
+        if include_diagnostics:
+            default_sections.append("diagnostics")
+        if len(default_sections) == 2:
+            subject_summary = f"{default_sections[0]} and {default_sections[1]}"
+        else:
+            subject_summary = (
+                ", ".join(default_sections[:-1]) + f", and {default_sections[-1]}"
+            )
         pdf.setSubject(
             "Study methodology, configuration inventory, and saved return comparisons"
             if final_report
-            else "Learning curves, runtime, and representative coverage"
+            else subject_summary.capitalize()
         )
         width, height = landscape(letter)
         margin = 28
@@ -251,6 +269,18 @@ def build_report(plots_dir, run_id):
         aggregate_only = all(
             section == "Aggregate performance" for section, _, _ in pages
         )
+        followed_by = []
+        if include_runtime:
+            followed_by.append("runtime")
+        followed_by.append("representative coverage")
+        if include_diagnostics:
+            followed_by.append("diagnostics")
+        if len(followed_by) == 1:
+            followed_summary = followed_by[0]
+        elif len(followed_by) == 2:
+            followed_summary = f"{followed_by[0]} and {followed_by[1]}"
+        else:
+            followed_summary = ", ".join(followed_by[:-1]) + f", and {followed_by[-1]}"
         overview = (
             "Saved-result comparisons of Stagger and BC-prefix. Start with the study "
             "methodology and configuration inventory, then read the main comparison "
@@ -261,8 +291,8 @@ def build_report(plots_dir, run_id):
                 "The figures state their normalization, label budget and configuration counts. "
                 "Correlated configurations are descriptive comparison units."
                 if aggregate_only
-                else "A review of the current published plots. Learning curves and annotation comparisons "
-                "appear first, followed by runtime, representative coverage, and diagnostics. "
+                else f"A review of the current published plots. Learning curves and annotation comparisons "
+                f"appear first, followed by {followed_summary}. "
                 "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
             )
         )
@@ -421,8 +451,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plots-dir", type=Path, required=True)
     parser.add_argument("--run-id", required=True)
+    parser.add_argument(
+        "--include-runtime",
+        action="store_true",
+        help="Include the runtime section in the compiled PDF.",
+    )
+    parser.add_argument(
+        "--include-diagnostics",
+        action="store_true",
+        help="Include the diagnostics section in the compiled PDF.",
+    )
     args = parser.parse_args()
-    print(build_report(args.plots_dir, args.run_id))
+    print(
+        build_report(
+            args.plots_dir,
+            args.run_id,
+            include_runtime=args.include_runtime,
+            include_diagnostics=args.include_diagnostics,
+        )
+    )
 
 
 if __name__ == "__main__":

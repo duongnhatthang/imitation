@@ -31,6 +31,10 @@ def to_chw(obs: np.ndarray) -> np.ndarray:
 
 def load_expert_policy(env_name: str, expert_cache):
     """Load the cached PPO expert policy (CPU) for CNN feature extraction."""
+    if (pathlib.Path(expert_cache) / env_name / "capacity_teacher.json").exists():
+        from imitation.experiments.ftrl import experts
+
+        return experts.load_width_teacher(env_name, expert_cache, device="cpu")
     model_file = pathlib.Path(expert_cache) / env_name.replace("/", "_") / "model.zip"
     return PPO.load(model_file, device="cpu").policy
 
