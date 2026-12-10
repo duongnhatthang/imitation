@@ -26,10 +26,10 @@ def figure_pages(root, *, include_runtime=False, include_diagnostics=False):
     pages = []
     final_report = any(
         (root / family / "report" / (stem + ".png")).is_file()
-        for family in ("classical", "atari")
+        for family in ("classical", "atari", "llm")
         for stem in DOCUMENT_PAGES
     )
-    for family in ("classical", "atari"):
+    for family in ("classical", "atari", "llm"):
         base = root / family
         for stem, section in DOCUMENT_PAGES.items():
             path = base / "report" / (stem + ".png")
@@ -76,7 +76,7 @@ def figure_pages(root, *, include_runtime=False, include_diagnostics=False):
                             section = "Reference profiles"
                     pages.append((section, family, [path]))
 
-        if include_runtime:
+        if include_runtime or family == "llm":
             runtime = sorted(
                 p
                 for p in (base / "runtime").rglob("*")
@@ -109,7 +109,7 @@ def figure_pages(root, *, include_runtime=False, include_diagnostics=False):
             for index in range(0, len(group), 2):
                 pages.append(("Coverage", family, group[index : index + 2]))
 
-        if include_diagnostics:
+        if include_diagnostics or family == "llm":
             diagnostics = sorted(
                 p
                 for p in (base / "diagnostics").rglob("*")
@@ -120,8 +120,45 @@ def figure_pages(root, *, include_runtime=False, include_diagnostics=False):
     return pages
 
 
-def caption(section, final_report=False):
+FAMILY_LABELS = {"llm": "LLM"}
+
+LLM_CAPTIONS = {
+    "opd_switching_overview": (
+        "Reader guide. A is the step-axis switching test (Thinking Machines Fig. 9 analog): "
+        "every arm runs the full step budget, and R3/R4 fork their parent checkpoint (star) "
+        "at the dashed switch step so earlier steps are identical to the parent. B re-plots "
+        "the same evaluations against cumulative GPU training wall-clock (evaluation excluded); "
+        "endpoints differ because per-step cost differs across caps. C shows supervised tokens "
+        "per step: once natural end-of-turn emission collapses, full-cap rollouts always hit "
+        "the cap and carry more tokens and seconds per step. D splits reverse KL on fixed "
+        "probes into early positions (trained under both caps) and late positions (trained "
+        "only under the full cap). Single seed; interpret differences smaller than the "
+        "step-to-step evaluation swing cautiously."
+    ),
+    "parallel_speedup_breakdown": (
+        "Controlled runtime benchmark and per-phase wall-clock breakdown. A shows pre-training "
+        "step-0 throughput across rollout caps at matched tokens per step relative to the full "
+        "cap. B breaks down mean seconds per step across vLLM rollout, teacher logprob scoring, "
+        "student training update, and weight synchronization (step-0 benchmark bars use matched "
+        "tokens, while training-run bars average actual unequal tokens per step, with post-switch "
+        "means for R3 and R4). C reports step-0 response length percentiles against each cap."
+    ),
+    "sync_and_loss_health": (
+        "Per-step training diagnostics (thin traces = raw steps, thick curves = 10-step "
+        "rolling means; dashed line = switch step). A verifies vLLM vs. trainer logprob sync "
+        "MAE stays well below threshold. B plots batch reverse KL on each run's own rollouts; "
+        "partial-cap batches contain only early token positions, where teacher mismatch is "
+        "higher (compare Fig. 1D). C shows sustained supervised tokens per second across caps. "
+        "D tracks natural evaluation completion rate."
+    ),
+}
+
+
+def caption(section, final_report=False, family=None, stem=None):
     """Explain the review selection without inferring numerical findings."""
+    if family == "llm":
+        if stem in LLM_CAPTIONS:
+            return LLM_CAPTIONS[stem]
     if final_report and section == "Aggregate performance":
         return (
             "Saved normalized episode returns for Stagger and BC-prefix. "
@@ -171,7 +208,9 @@ def caption(section, final_report=False):
     }[section]
 
 
-def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostics=False):
+def build_report(
+    plots_dir, run_id, *, include_runtime=False, include_diagnostics=False
+):
     """Write a deterministic review PDF and preserve any older PDF bytes."""
     from PIL import Image, ImageChops
     from reportlab.lib.colors import HexColor
@@ -210,7 +249,7 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
         return (
             section
             if section in DOCUMENT_PAGES.values()
-            else family.capitalize() + " / " + section
+            else FAMILY_LABELS.get(family, family.capitalize()) + " / " + section
         )
 
     for section, family, _ in pages:
@@ -223,22 +262,35 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
         )
         pdf.setTitle("Imitation learning experiment results | " + run_id)
         pdf.setAuthor("Imitation learning experiments")
+        llm_only = all(fam == "llm" for _, fam, _ in pages)
+        has_runtime = include_runtime or any(sec == "Runtime" for sec, _, _ in pages)
+        has_coverage = any(sec == "Coverage" for sec, _, _ in pages)
+
+        def _join_items(items):
+            if not items:
+                return ""
+            if len(items) == 1:
+                return items[0]
+            if len(items) == 2:
+                return f"{items[0]} and {items[1]}"
+            return ", ".join(items[:-1]) + f", and {items[-1]}"
+
         default_sections = ["learning curves"]
-        if include_runtime:
+        if has_runtime:
             default_sections.append("runtime")
-        default_sections.append("representative coverage")
-        if include_diagnostics:
+        if has_coverage:
+            default_sections.append("representative coverage")
+        if include_diagnostics or llm_only:
             default_sections.append("diagnostics")
-        if len(default_sections) == 2:
-            subject_summary = f"{default_sections[0]} and {default_sections[1]}"
-        else:
-            subject_summary = (
-                ", ".join(default_sections[:-1]) + f", and {default_sections[-1]}"
-            )
+        subject_summary = _join_items(default_sections)
         pdf.setSubject(
             "Study methodology, configuration inventory, and saved return comparisons"
             if final_report
-            else subject_summary.capitalize()
+            else (
+                "LLM on-policy distillation switching pilot: learning curves, runtime speedup, and diagnostics"
+                if llm_only
+                else subject_summary.capitalize()
+            )
         )
         width, height = landscape(letter)
         margin = 28
@@ -270,17 +322,16 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
             section == "Aggregate performance" for section, _, _ in pages
         )
         followed_by = []
-        if include_runtime:
+        if has_runtime:
             followed_by.append("runtime")
-        followed_by.append("representative coverage")
-        if include_diagnostics:
+        if has_coverage:
+            followed_by.append("representative coverage")
+        if include_diagnostics or llm_only:
             followed_by.append("diagnostics")
-        if len(followed_by) == 1:
-            followed_summary = followed_by[0]
-        elif len(followed_by) == 2:
-            followed_summary = f"{followed_by[0]} and {followed_by[1]}"
-        else:
-            followed_summary = ", ".join(followed_by[:-1]) + f", and {followed_by[-1]}"
+        followed_summary = _join_items(followed_by)
+        followed_clause = (
+            f", followed by {followed_summary}" if followed_summary else ""
+        )
         overview = (
             "Saved-result comparisons of Stagger and BC-prefix. Start with the study "
             "methodology and configuration inventory, then read the main comparison "
@@ -291,9 +342,15 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
                 "The figures state their normalization, label budget and configuration counts. "
                 "Correlated configurations are descriptive comparison units."
                 if aggregate_only
-                else f"A review of the current published plots. Learning curves and annotation comparisons "
-                f"appear first, followed by {followed_summary}. "
-                "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
+                else (
+                    "LLM On-Policy Distillation (OPD) switching pilot comparing full-cap vs. "
+                    "parallel partial-cap rollouts and mid-training regime switches"
+                    f"{followed_clause}. Each figure carries reader footnotes and section captions."
+                    if llm_only
+                    else f"A review of the current published plots. Learning curves and annotation comparisons "
+                    f"appear first{followed_clause}. "
+                    "Each figure keeps its original legends and scientific labels. Automatic return views can differ across tasks and conditions; read the panel axes."
+                )
             )
         )
         paragraph(
@@ -308,8 +365,13 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
                     "Original learning curves, runtime and per-seed coverage remain in the source-study reports. "
                     "This aggregate analysis introduces no new training or evaluation runs."
                     if aggregate_only
-                    else "Coverage includes the lowest available seed per task and arm. Open the adjacent "
-                    "coverage directory for every seed. Archives and superseded plots are excluded."
+                    else (
+                        "Coverage includes the lowest available seed per task and arm. Open the adjacent "
+                        "coverage directory for every seed. Archives and superseded plots are excluded."
+                        if has_coverage
+                        else "Includes current learning curves, runtime speedup breakdown, and training health "
+                        "diagnostics. Archives and superseded plots are excluded."
+                    )
                 ),
                 margin,
                 height - 145,
@@ -381,7 +443,23 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
                 f"Figure {figure_number}: " + paths[0].stem, figure_key, level=1
             )
             # Each source is preserved as one image, with whitespace trimmed.
-            image_top, image_bottom = height - 80, 116
+            caption_text = f"Figure {figure_number}. " + caption(
+                section,
+                final_report=final_report,
+                family=family,
+                stem=paths[0].stem,
+            )
+            cap_style = (
+                ParagraphStyle(
+                    "llm_caption", parent=text_style, fontSize=8.3, leading=10.4
+                )
+                if family == "llm"
+                else text_style
+            )
+            cap_block = Paragraph(escape(caption_text), cap_style)
+            _, cap_height = cap_block.wrap(width - 2 * margin, height)
+            image_top = height - 80
+            image_bottom = max(116, 74 + cap_height)
             gap = 12
             slot_height = (image_top - image_bottom - gap * (len(paths) - 1)) / len(
                 paths
@@ -414,20 +492,14 @@ def build_report(plots_dir, run_id, *, include_runtime=False, include_diagnostic
                     x = slot_left + (slot_width - draw_width) / 2
                     y = (slot_bottom + slot_top - draw_height) / 2
                     pdf.drawImage(ImageReader(img), x, y, draw_width, draw_height)
-            paragraph(
-                f"Figure {figure_number}. "
-                + caption(section, final_report=final_report),
-                margin,
-                100,
-                width - 2 * margin,
-            )
+            cap_block.drawOn(pdf, margin, image_bottom - 10 - cap_height)
             source_text = "Sources: " + ", ".join(
                 p.relative_to(root).as_posix() for p in paths
             )
             source_style = ParagraphStyle(
                 "source", parent=text_style, fontSize=6.5, leading=8
             )
-            paragraph(source_text, margin, 60, width - 2 * margin, source_style)
+            paragraph(source_text, margin, 52, width - 2 * margin, source_style)
             pdf.showPage()
         pdf.save()
         if output.exists():

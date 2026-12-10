@@ -60,7 +60,10 @@ def destination_name(name, policy=None):
             return relative(routes[prefix] + name[len(prefix) :])
     if fallback == "archive":
         return "archive/" + name
-    match = re.fullmatch(r"((?:classical|atari)/coverage)/([^/]+)_seed\d+[^/]*", name)
+    match = re.fullmatch(
+        r"((?:classical|atari|llm)/coverage)/([^/]+)_seed\d+[^/]*",
+        name,
+    )
     if match:
         return match[1] + "/" + match[2] + "/" + Path(name).name
     return name
@@ -184,8 +187,10 @@ def _refresh_locked(source, destination, policy=None, results_pdf=False):
                 [
                     sys.executable,
                     str(Path(__file__).with_name("compile_results_pdf.py")),
-                    "--plots-dir", str(staging),
-                    "--run-id", destination.name,
+                    "--plots-dir",
+                    str(staging),
+                    "--run-id",
+                    destination.name,
                 ],
                 check=True,
             )
